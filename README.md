@@ -379,3 +379,9 @@ armazenamento" e o botão **Vincular PDF**.
 - O campo `library-meta` foi adicionado ao `DATA_KEYS` no `App.jsx`; se
   você tem uma versão antiga do app em outro lugar, o backup dela não
   terá a Biblioteca (é só atualizar o `DATA_KEYS`).
+
+## Tutorial dentro do app (aba Ajuda)
+
+- Cada aba tem, no topo, o painel **"Como usar esta aba"**, que explica cada função daquela tela.
+- A aba **Ajuda** reúne o tutorial completo, com busca, perguntas frequentes, backup e atalhos.
+- Para editar os textos, altere `src/helpContent.js` (seções, funções e blocos de texto). A interface fica em `src/Help.jsx`.

@@ -4,7 +4,7 @@ import {
   RotateCcw, BookOpen, Brain, BarChart3, Lightbulb, Newspaper, Bell,
   ChevronLeft, ChevronRight, Shuffle, Flame, Star, CircleDot, Sparkles,
   Volume2, Award, Layers, ClipboardList, Wand2, Download, Upload, BellRing, Coffee, Trophy, Pencil, Hourglass,
-  FolderInput, Square, CheckSquare, ListChecks, Undo2
+  FolderInput, Square, CheckSquare, ListChecks, Undo2, HelpCircle
 } from "lucide-react";
 import {
   RadialBarChart, RadialBar, PolarAngleAxis, ResponsiveContainer, Legend
@@ -30,6 +30,7 @@ import {
   parseAnkiText, buildAnkiText, buildApkgBlob, parseApkgFile, mergeImportedCards,
 } from "./anki.js";
 import DeckTree from "./DeckTree.jsx";
+import { TabHelp, TutorialScreen } from "./Help.jsx";
 import { moveDeckPath, renameDeckPath, uniqueDeckName } from "./deckTree.js";
 const Library = lazy(() => import("./Library.jsx"));
 
@@ -499,6 +500,17 @@ function mergeReward(prev, r, actionMsg) {
 export default function StudyPlanner() {
   const [tab, setTab] = useState("cronograma");
   const [loaded, setLoaded] = useState(false);
+  // Aba Ajuda: qual seção do tutorial abrir (objeto novo a cada pedido, para reabrir a mesma seção)
+  const [helpFocus, setHelpFocus] = useState(null);
+  const openFullHelp = useCallback((key) => {
+    setHelpFocus({ key, t: Date.now() });
+    setTab("ajuda");
+    window.scrollTo({ top: 0 });
+  }, []);
+  const goToTab = useCallback((key) => {
+    setTab(key);
+    window.scrollTo({ top: 0 });
+  }, []);
 
   const [subjects, setSubjects] = useState([]);
   const [schedule, setSchedule] = useState(() => {
@@ -631,6 +643,7 @@ export default function StudyPlanner() {
     { key: "conquistas", label: "Conquistas", icon: Award },
     { key: "dicas", label: "Dicas", icon: Lightbulb },
     { key: "concursos", label: "Concursos", icon: Newspaper },
+    { key: "ajuda", label: "Ajuda", icon: HelpCircle },
   ];
 
   if (!loaded) {
@@ -670,6 +683,7 @@ export default function StudyPlanner() {
       </nav>
 
       <main className="px-3 sm:px-6 py-5 max-w-5xl mx-auto">
+        {tab !== "ajuda" && <TabHelp key={tab} tabKey={tab} onOpenFull={openFullHelp} />}
         {tab === "cronograma" && (
           <Cronograma subjects={subjects} setSubjects={setSubjects} schedule={schedule} setSchedule={setSchedule} onCelebrate={setCelebration}
             estimate={estimate} planSettings={planSettings} setPlanSettings={setPlanSettings}
@@ -690,6 +704,7 @@ export default function StudyPlanner() {
         )}
         {tab === "dicas" && <Dicas />}
         {tab === "concursos" && <Concursos giveXP={giveXP} />}
+        {tab === "ajuda" && <TutorialScreen focus={helpFocus} onGoTab={goToTab} />}
       </main>
 
       <PomodoroChip pomo={pomo} tab={tab} setTab={setTab} />
