@@ -858,6 +858,59 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
     setSubjects((prev) => prev.map((s) => (s.id === subjectId ? { ...s, subtopics: [...s.subtopics, { id: uid(), name, done: false }] } : s)));
     setNewSubtopic("");
   };
+  /* ---- reordenar submatérias (arrastar pelo ✥ ou teclado ↑/↓) ---- */
+  const [drag, setDrag] = useState(null); // { subjectId, id, targetId, after }
+  const dragRef = useRef(null);
+  const rowRefs = useRef({});
+  const moveSubtopic = (subjectId, fromId, targetId, after) =>
+    setSubjects((prev) => prev.map((s) => {
+      if (s.id !== subjectId || fromId === targetId) return s;
+      const from = s.subtopics.find((t) => t.id === fromId);
+      if (!from) return s;
+      const rest = s.subtopics.filter((t) => t.id !== fromId);
+      const idx = rest.findIndex((t) => t.id === targetId);
+      if (idx < 0) return s;
+      rest.splice(after ? idx + 1 : idx, 0, from);
+      return { ...s, subtopics: rest };
+    }));
+  const startDrag = (e, subj, id) => {
+    if (subj.subtopics.length <= 1 || (e.button !== undefined && e.button !== 0)) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const d = { subjectId: subj.id, id, targetId: null, after: false };
+    dragRef.current = d;
+    setDrag(d);
+  };
+  const moveDrag = (e, subj) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const y = e.clientY;
+    if (y < 70) window.scrollBy(0, -14); else if (y > window.innerHeight - 70) window.scrollBy(0, 14);
+    let best = null, bestDist = Infinity;
+    for (const t of subj.subtopics) {
+      const el = rowRefs.current[t.id];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const dist = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (dist < bestDist) { bestDist = dist; best = { id: t.id, after: y > r.top + r.height / 2 }; }
+    }
+    const nd = !best || best.id === d.id ? { ...d, targetId: null } : { ...d, targetId: best.id, after: best.after };
+    dragRef.current = nd;
+    setDrag(nd);
+  };
+  const endDrag = (commit) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    if (commit && d && d.targetId) moveSubtopic(d.subjectId, d.id, d.targetId, d.after);
+  };
+  const keyMoveSubtopic = (e, subj, idx) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const up = e.key === "ArrowUp";
+    const other = subj.subtopics[idx + (up ? -1 : 1)];
+    if (other) moveSubtopic(subj.id, subj.subtopics[idx].id, other.id, !up);
+  };
   const removeSubtopic = (subjectId, subtopicId) => {
     const subj = subjects.find((s) => s.id === subjectId);
     if (!subj || subj.subtopics.length <= 1) return;
@@ -1076,8 +1129,24 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
                         Submatérias (marque as concluídas · horas estimadas de estudo, vazio = padrão de {fmtH(planSettings.defaultHours)})
                       </p>
                       <div className="space-y-1.5">
-                        {s.subtopics.map((t) => (
-                          <div key={t.id} className="flex items-center gap-2">
+                        {s.subtopics.map((t, ti) => (
+                          <div key={t.id} ref={(el) => { rowRefs.current[t.id] = el; }} className="flex items-center gap-2 rounded-md"
+                            style={{
+                              opacity: drag && drag.id === t.id ? 0.45 : 1,
+                              boxShadow: drag && drag.subjectId === s.id && drag.targetId === t.id
+                                ? (drag.after ? `0 3px 0 0 ${COLORS.gold}` : `0 -3px 0 0 ${COLORS.gold}`) : "none",
+                            }}>
+                            <button type="button" aria-label="Reordenar submatéria" disabled={s.subtopics.length <= 1}
+                              title="Arraste para mudar a posição (ou use ↑ ↓ com o teclado)"
+                              onPointerDown={(e) => startDrag(e, s, t.id)}
+                              onPointerMove={(e) => moveDrag(e, s)}
+                              onPointerUp={() => endDrag(true)}
+                              onPointerCancel={() => endDrag(false)}
+                              onKeyDown={(e) => keyMoveSubtopic(e, s, ti)}
+                              className="flex h-6 w-5 shrink-0 select-none items-center justify-center text-base leading-none"
+                              style={{ touchAction: "none", cursor: s.subtopics.length <= 1 ? "default" : (drag ? "grabbing" : "grab"), color: COLORS.sub, opacity: s.subtopics.length <= 1 ? 0.3 : 1 }}>
+                              ✥
+                            </button>
                             <button onClick={() => setSubtopicDone(s.id, t.id, !t.done)} aria-label={t.done ? "Desmarcar como concluída" : "Marcar como concluída"}
                               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
                               style={{ background: t.done ? COLORS.teal : "transparent", borderColor: t.done ? COLORS.teal : COLORS.cardBorder, color: "#0B121D" }}>
