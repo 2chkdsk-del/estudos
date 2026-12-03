@@ -20,6 +20,8 @@ const HIGHLIGHT_COLORS = [
   { key: "green",  value: "#4CAF50" },
   { key: "pink",   value: "#E91E63" },
   { key: "blue",   value: "#3FA7E7" },
+  { key: "black",  value: "#000000" },
+  { key: "white",  value: "#FFFFFF" },
 ];
 
 const STORAGE_PREFIX = "plano-estudos:";
@@ -803,7 +805,7 @@ function PdfSection({ item, onChange }) {
           {HIGHLIGHT_COLORS.map((c) => (
             <button key={c.key} onClick={() => setColor(c.value)} title={c.key}
               className="h-5 w-5 rounded-full border"
-              style={{ background: c.value, borderColor: color === c.value ? COLORS.gold : COLORS.cardBorder, boxShadow: color === c.value ? `0 0 0 2px ${COLORS.gold}66` : "none" }} />
+              style={{ background: c.value, borderColor: color === c.value ? COLORS.gold : "rgba(255,255,255,0.35)", boxShadow: color === c.value ? `0 0 0 2px ${COLORS.gold}66` : "none" }} />
           ))}
           <span className="mx-1 h-4 w-px" style={{ background: COLORS.cardBorder }} />
           <button onClick={() => setScale((s) => Math.max(0.8, s - 0.25))} title="Diminuir zoom" className="p-1.5 rounded" style={{ color: COLORS.sub }}>

@@ -55,6 +55,15 @@ const PRIORITY = {
   media: { label: "Média prioridade", color: COLORS.gold, weight: 2 },
   baixa: { label: "Baixa prioridade", color: COLORS.teal, weight: 1 },
 };
+const PROBABILITY = {
+  alta: { label: "Alta", color: COLORS.rose },
+  media: { label: "Média", color: COLORS.gold },
+  baixa: { label: "Baixa", color: COLORS.teal },
+};
+const STUDY_METHODS = [
+  { key: "pdf", label: "PDF" },
+  { key: "video", label: "Vídeo aula" },
+];
 const DAYS = [
   { key: "seg", label: "Segunda" },
   { key: "ter", label: "Terça" },
@@ -827,15 +836,15 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
   const [activeDay, setActiveDay] = useState("seg");
   const [editingId, setEditingId] = useState(null);
   const [newSubtopic, setNewSubtopic] = useState("");
-  const [newSubj, setNewSubj] = useState({ name: "", priority: "media", difficulty: 3, subtopics: "" });
+  const [newSubj, setNewSubj] = useState({ name: "", priority: "media", probability: "", difficulty: 3, subtopics: "" });
   const [newSlot, setNewSlot] = useState({ start: "19:00", end: "20:00" });
   const [showAddSubject, setShowAddSubject] = useState(false);
 
   const addSubject = () => {
     if (!newSubj.name.trim()) return;
     const subtopics = newSubj.subtopics.split(",").map((s) => s.trim()).filter(Boolean).map((n) => ({ id: uid(), name: n, done: false }));
-    setSubjects((prev) => [...prev, { id: uid(), name: newSubj.name.trim(), priority: newSubj.priority, difficulty: Number(newSubj.difficulty), subtopics: subtopics.length ? subtopics : [{ id: uid(), name: "Geral", done: false }] }]);
-    setNewSubj({ name: "", priority: "media", difficulty: 3, subtopics: "" });
+    setSubjects((prev) => [...prev, { id: uid(), name: newSubj.name.trim(), priority: newSubj.priority, ...(newSubj.probability ? { probability: newSubj.probability } : {}), difficulty: Number(newSubj.difficulty), subtopics: subtopics.length ? subtopics : [{ id: uid(), name: "Geral", done: false }] }]);
+    setNewSubj({ name: "", priority: "media", probability: "", difficulty: 3, subtopics: "" });
     setShowAddSubject(false);
   };
   const removeSubject = (id) => {
@@ -1074,6 +1083,10 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
             <Select value={newSubj.priority} onChange={(e) => setNewSubj({ ...newSubj, priority: e.target.value })}>
               {Object.entries(PRIORITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </Select>
+            <Select value={newSubj.probability} onChange={(e) => setNewSubj({ ...newSubj, probability: e.target.value })}>
+              <option value="">Probabilidade na prova: não definida</option>
+              {Object.entries(PROBABILITY).map(([k, v]) => <option key={k} value={k}>Probabilidade na prova: {v.label}</option>)}
+            </Select>
             <div className="flex items-center gap-2">
               <span className="text-xs" style={{ color: COLORS.sub }}>Dificuldade</span>
               <input type="range" min={1} max={5} value={newSubj.difficulty} onChange={(e) => setNewSubj({ ...newSubj, difficulty: e.target.value })} className="flex-1" />
@@ -1092,6 +1105,12 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
                 <div className="flex items-center gap-2 px-3 py-2">
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: PRIORITY[s.priority].color }} />
                   <span className="text-sm flex-1 truncate">{s.name || "(sem nome)"}</span>
+                  {s.probability && PROBABILITY[s.probability] && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0" title="Probabilidade de cair na prova"
+                      style={{ color: PROBABILITY[s.probability].color, borderColor: PROBABILITY[s.probability].color }}>
+                      prova: {PROBABILITY[s.probability].label.toLowerCase()}
+                    </span>
+                  )}
                   <span className="text-[10px] font-mono" style={{ color: COLORS.sub }}>{doneCount}/{s.subtopics.length} · dif. {s.difficulty}</span>
                   {est && !estimate.noCapacity && (
                     <span className="hidden sm:inline text-[10px] font-mono" style={{ color: COLORS.gold }}>{estimateLabel(est, estimate.noCapacity, estimate.over)}</span>
@@ -1122,6 +1141,14 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
                         <input type="range" min={1} max={5} value={s.difficulty} className="w-full mt-3"
                           onChange={(e) => updateSubject(s.id, { difficulty: Number(e.target.value) })} />
                       </label>
+                      <label className="text-[11px] sm:col-span-2" style={{ color: COLORS.sub }}>
+                        Probabilidade de cair na prova
+                        <Select className="w-full mt-1" value={s.probability || ""}
+                          onChange={(e) => updateSubject(s.id, { probability: e.target.value || undefined })}>
+                          <option value="">Não definida</option>
+                          {Object.entries(PROBABILITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                        </Select>
+                      </label>
                     </div>
 
                     <div>
@@ -1130,12 +1157,13 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
                       </p>
                       <div className="space-y-1.5">
                         {s.subtopics.map((t, ti) => (
-                          <div key={t.id} ref={(el) => { rowRefs.current[t.id] = el; }} className="flex items-center gap-2 rounded-md"
+                          <div key={t.id} ref={(el) => { rowRefs.current[t.id] = el; }} className="rounded-md"
                             style={{
                               opacity: drag && drag.id === t.id ? 0.45 : 1,
                               boxShadow: drag && drag.subjectId === s.id && drag.targetId === t.id
                                 ? (drag.after ? `0 3px 0 0 ${COLORS.gold}` : `0 -3px 0 0 ${COLORS.gold}`) : "none",
                             }}>
+                            <div className="flex items-center gap-2">
                             <button type="button" aria-label="Reordenar submatéria" disabled={s.subtopics.length <= 1}
                               title="Arraste para mudar a posição (ou use ↑ ↓ com o teclado)"
                               onPointerDown={(e) => startDrag(e, s, t.id)}
@@ -1162,6 +1190,38 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
                               style={{ opacity: s.subtopics.length <= 1 ? 0.3 : 1 }}>
                               <Trash2 size={13} style={{ color: COLORS.rose }} />
                             </button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 pl-[3.25rem] pt-1">
+                              <span className="text-[10px]" style={{ color: COLORS.sub }}>Estudada por:</span>
+                              {STUDY_METHODS.map((m) => {
+                                const on = (t.methods || []).includes(m.key);
+                                return (
+                                  <button key={m.key} type="button" aria-pressed={on}
+                                    onClick={() => {
+                                      const cur = t.methods || [];
+                                      const next = on ? cur.filter((x) => x !== m.key) : [...cur, m.key];
+                                      updateSubtopic(s.id, t.id, { methods: next.length ? next : undefined });
+                                    }}
+                                    className="text-[10px] px-2 py-0.5 rounded-full border"
+                                    style={{ background: on ? COLORS.gold : "transparent", borderColor: on ? COLORS.gold : COLORS.cardBorder, color: on ? "#0B121D" : COLORS.sub }}>
+                                    {on ? "✓ " : ""}{m.label}
+                                  </button>
+                                );
+                              })}
+                              <span className="text-[10px] ml-2" style={{ color: COLORS.sub }}>Chance na prova:</span>
+                              {Object.entries(PROBABILITY).map(([k, v]) => {
+                                const on = t.probability === k;
+                                return (
+                                  <button key={k} type="button" aria-pressed={on}
+                                    title={on ? "Clique para limpar" : `Probabilidade ${v.label.toLowerCase()} de cair na prova`}
+                                    onClick={() => updateSubtopic(s.id, t.id, { probability: on ? undefined : k })}
+                                    className="text-[10px] px-2 py-0.5 rounded-full border"
+                                    style={{ background: on ? v.color : "transparent", borderColor: on ? v.color : COLORS.cardBorder, color: on ? "#0B121D" : COLORS.sub }}>
+                                    {v.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
                         ))}
                       </div>
