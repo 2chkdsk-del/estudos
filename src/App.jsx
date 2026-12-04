@@ -1288,6 +1288,26 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
                   </button>
                   <button onClick={() => removeSlot(slot.id)}><Trash2 size={14} style={{ color: COLORS.rose }} /></button>
                 </div>
+                {(() => {
+                  const sub = subj?.subtopics.find((t) => t.id === slot.subtopicId);
+                  const prob = sub && PROBABILITY[sub.probability];
+                  const methods = sub ? STUDY_METHODS.filter((m) => (sub.methods || []).includes(m.key)) : [];
+                  if (!prob && !methods.length) return null;
+                  return (
+                    <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                      {prob && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-medium" style={{ background: prob.color, color: "#0B121D" }}>
+                          Chance na prova: {prob.label}
+                        </span>
+                      )}
+                      {methods.map((m) => (
+                        <span key={m.key} className="text-[10px] px-2 py-0.5 rounded-full border" style={{ borderColor: COLORS.gold, color: COLORS.gold }}>
+                          Estudar por: {m.label}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
