@@ -1552,6 +1552,10 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
   useEffect(() => { setSelected(new Set()); setSelectMode(false); setEditingId(null); }, [activeDeckId]);
 
   const current = activeDeck && queue.length ? activeDeck.cards.find((c) => c.id === queue[0]) : null;
+  // tempo até a resposta (ms), gravado no histórico dos cartões importados do Anki
+  const shownAtRef = useRef(Date.now());
+  const currentId = current ? current.id : null;
+  useEffect(() => { shownAtRef.current = Date.now(); }, [currentId, reviewed]);
 
   /* ---------- operações de baralho (via DeckTree) ---------- */
   // Cria na raiz ou dentro de um pai. Usa `uniqueDeckName` para não duplicar.
@@ -1634,7 +1638,7 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
     const before = getGam ? getGam() : null;
     let after = null;
     if (know && giveXP) { const r = giveXP("flashcardKnow"); after = r && r.gam; }
-    const updated = rateCard(current, rating);
+    const updated = rateCard(current, rating, new Date(), { timeMs: Date.now() - shownAtRef.current });
     setUndoInfo({
       cardId: current.id,
       prev: snapshotScheduling(current),
@@ -1850,7 +1854,9 @@ function AnkiPanel({ decks, setDecks, activeDeck }) {
     if (!totalCards) { setStatus({ type: "err", text: "Não há cartões para exportar." }); return; }
     setBusy(true); setStatus(null);
     try {
-      const blob = await buildApkgBlob(target.filter((d) => d.cards.length), { withHistory });
+      const models = {};
+      decks.forEach((d) => Object.assign(models, d.ankiModels || {}));
+      const blob = await buildApkgBlob(target.filter((d) => d.cards.length), { withHistory, models });
       downloadBlob(blob, `anki-${baseName}-${stamp}.apkg`);
       setStatus({ type: "ok", text: `${totalCards} cartão(ões) exportado(s) em .apkg${withHistory ? " com o progresso de revisão" : ""}. Abra o arquivo com o Anki (ou Arquivo > Importar).` });
     } catch (e) {
@@ -1858,13 +1864,15 @@ function AnkiPanel({ decks, setDecks, activeDeck }) {
     } finally { setBusy(false); }
   };
 
-  const finishImport = (cards, skipped, extra = "", withProgress = 0) => {
+  const finishImport = (cards, skipped, extra = "", withProgress = 0, models = {}) => {
     if (!cards.length) { setStatus({ type: "err", text: "Nenhum cartão válido encontrado no arquivo." + extra }); return; }
-    const merged = mergeImportedCards(decks, cards, uid);
+    const merged = mergeImportedCards(decks, cards, uid, { models });
     setDecks(merged.decks);
-    const parts = [`${merged.added} cartão(ões) importado(s) em ${merged.deckCount} baralho(s)`];
+    const parts = [];
+    if (merged.added || !merged.updated) parts.push(`${merged.added} cartão(ões) importado(s) em ${merged.deckCount} baralho(s)`);
+    if (merged.updated) parts.push(`${merged.updated} cartão(ões) que já existiam foram atualizados com o estado real do Anki`);
     if (merged.dup) parts.push(`${merged.dup} repetido(s) ignorado(s)`);
-    if (withProgress) parts.push(`${withProgress} com progresso de revisão preservado`);
+    if (withProgress) parts.push(`${withProgress} com o progresso de revisão do Anki`);
     if (skipped) parts.push(`${skipped} sem frente/verso ignorado(s)`);
     setStatus({ type: "ok", text: parts.join(" · ") + "." + extra });
   };
@@ -1877,7 +1885,7 @@ function AnkiPanel({ decks, setDecks, activeDeck }) {
     try {
       if (/\.(apkg|colpkg)$/i.test(file.name)) {
         const r = await parseApkgFile(file);
-        finishImport(r.cards, r.skipped, " Imagens e áudios não são importados.", r.withProgress || 0);
+        finishImport(r.cards, r.skipped, r.imagesImported ? ` ${r.imagesImported} imagem(ns) importada(s). Áudios não são importados.` : " Áudios não são importados.", r.withProgress || 0, r.models || {});
       } else {
         const text = await file.text();
         const r = parseAnkiText(text, { defaultDeck: activeDeck?.name || file.name.replace(/\.[^.]+$/, "") });
@@ -1915,7 +1923,7 @@ function AnkiPanel({ decks, setDecks, activeDeck }) {
         </label>
       </div>
       <p className="text-[11px] mb-4" style={{ color: COLORS.sub }}>
-        O .txt traz o nome do baralho em cada linha (ao exportar todos) e o .apkg já cria os baralhos no Anki. O .txt sempre leva só o texto; no .apkg, com a opção marcada, o Anki recebe o intervalo e a próxima revisão de cada cartão (o Anki recalcula o resto com o algoritmo dele); desmarcada, os cartões entram como novos.
+        O .txt traz o nome do baralho em cada linha (ao exportar todos) e o .apkg já cria os baralhos no Anki. O .txt sempre leva só o texto; no .apkg, com a opção marcada, cartões que vieram de um .apkg do Anki voltam com o estado real (intervalo, facilidade, revisões, erros e histórico) e só os que você revisou ou editou aqui aparecem como alterados; cartões criados no app levam um estado calculado pelo app; desmarcada, os cartões entram como novos.
       </p>
 
       <p className="text-xs mb-2" style={{ color: COLORS.sub }}>Importar</p>
@@ -1925,7 +1933,7 @@ function AnkiPanel({ decks, setDecks, activeDeck }) {
         {busy && <span className="text-xs animate-pulse" style={{ color: COLORS.sub }}>Processando…</span>}
       </div>
       <p className="text-[11px] mb-3" style={{ color: COLORS.sub }}>
-        Aceita .apkg e .colpkg (baralhos completos, com o progresso de revisão) e texto/CSV/TSV exportados do Anki ou de planilhas (frente na 1ª coluna, verso na 2ª). Cartões repetidos são ignorados. Se for texto sem nome de baralho, vai para o baralho selecionado (ou para um novo com o nome do arquivo).
+        Aceita .apkg e .colpkg (baralhos completos, com o estado real de revisão do Anki, formatação e imagens). Importar de novo um pacote do Anki atualiza os cartões que já existem no app (mesmo GUID) com o estado real do Anki e texto/CSV/TSV exportados do Anki ou de planilhas (frente na 1ª coluna, verso na 2ª). Cartões repetidos são ignorados. Se for texto sem nome de baralho, vai para o baralho selecionado (ou para um novo com o nome do arquivo).
       </p>
 
       <p className="text-xs mb-2" style={{ color: COLORS.sub }}>Colar vários cartões de uma vez</p>

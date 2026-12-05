@@ -342,11 +342,11 @@ export const HELP_SECTIONS = [
         blocks: [
           { p: "Role até o painel \"Importar e exportar (Anki)\"." },
           { p: "Exportar:" },
-          { list: ["Texto (.txt): frente e verso em TSV, que o Anki importa.", "Pacote Anki (.apkg): preserva baralhos e, opcionalmente, o progresso de revisão."] },
+          { list: ["Texto (.txt): frente e verso em TSV, que o Anki importa.", "Pacote Anki (.apkg): preserva baralhos e, opcionalmente, o progresso de revisão. Cartões que vieram do Anki voltam com o estado real (intervalo, facilidade, revisões, erros e histórico); só os que você revisou ou editou no app aparecem como alterados."] },
           { p: "Importar:" },
           {
             list: [
-              ".apkg / .colpkg: baralhos completos, com progresso (convertido para o FSRS do app).",
+              ".apkg / .colpkg: baralhos completos, com o estado real do Anki (sem conversão), a formatação e as imagens. Os cartões importados são estudados com as regras do Anki e as opções do baralho (passos, intervalo máximo etc.). Importar de novo um pacote do Anki atualiza os cartões que já existem no app.",
               "Texto, CSV ou TSV: cartões exportados do Anki ou de planilhas.",
               "Colar vários cartões de uma vez: uma linha por cartão, no formato \"frente ; verso\".",
             ],
@@ -747,7 +747,7 @@ export const HELP_SECTIONS = [
       { id: "faq-nuvem", title: "Meus dados vão para a nuvem?", blocks: [{ p: "Não. Tudo fica no seu aparelho, no armazenamento local do navegador. As questões do Gemini passam pela API do Google, sem guardar seus dados." }] },
       { id: "faq-aparelhos", title: "Posso usar o app em dois aparelhos?", blocks: [{ p: "Sim, mas os dados não sincronizam automaticamente. Use o backup .json para levar cronograma, flashcards e progresso. Os PDFs precisam ser baixados e reenviados." }] },
       { id: "faq-backup", title: "Como faço backup?", blocks: [{ p: "\"Salvar registro\" gera um .json com todos os metadados e anotações. Guarde em local seguro. Para os PDFs, baixe um por um." }] },
-      { id: "faq-anki", title: "Posso importar meus flashcards do Anki?", blocks: [{ p: "Sim. Na aba Flashcards, use \"Importar\" e escolha o .apkg ou .colpkg. O progresso de revisão é convertido para o FSRS do app. Exportar também funciona, com opção de incluir o progresso." }] },
+      { id: "faq-anki", title: "Posso importar meus flashcards do Anki?", blocks: [{ p: "Sim. Na aba Flashcards, use \"Importar\" e escolha o .apkg ou .colpkg. O estado real de revisão do Anki (intervalo, facilidade, revisões, erros e histórico), a formatação e as imagens são mantidos, e os cartões importados continuam sendo agendados pelas regras do Anki. Exportar também funciona, com opção de incluir o progresso." }] },
       { id: "faq-xp", title: "Como ganho XP?", blocks: [{ p: "Submatéria concluída (50), matéria inteira (200), bloco de foco (10), cartão \"Sabia\" (2) e questão certa (3). Bater a meta diária dá bônus. Missões semanais dão 100 XP cada." }] },
       { id: "faq-streak", title: "O que é streak?", blocks: [{ p: "Dias consecutivos estudando. Se pular 1 dia com freeze, mantém. Se pular 1 dia sem freeze, ou 3 dias ou mais, zera." }] },
       { id: "faq-estimativa", title: "Como funciona a estimativa de término?", blocks: [{ p: "Divide as horas pendentes das submatérias pelas horas dos seus horários semanais, repartindo por prioridade × dificuldade. Se houver uma prova na Agenda, compara com a data dela." }] },

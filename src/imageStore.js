@@ -48,6 +48,20 @@ export async function saveImage(file) {
   return { id, mime: record.mime, dataUrl };
 }
 
+/** Grava uma imagem com id próprio (usado na importação de .apkg, onde o id vem do nome do arquivo). */
+export async function putImage(id, mime, dataUrl) {
+  const record = { id, mime, dataUrl, createdAt: Date.now() };
+  const db = await openDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+  return record;
+}
+
 export async function getImage(id) {
   const db = await openDB();
   const record = await new Promise((resolve, reject) => {

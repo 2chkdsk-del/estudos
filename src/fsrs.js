@@ -16,6 +16,12 @@
 
 import { createEmptyCard, fsrs, Rating, State } from "ts-fsrs";
 import { todayISO, isCardDue as isLegacyDue, BOX_INTERVALS, MAX_BOX } from "./gamification.js";
+import {
+  answerAnki, previewAnki, isAnkiDue, isAnkiLearning, ankiStatusLabel, deriveFromAnki,
+} from "./ankiSched.js";
+
+// Cartões importados do Anki (card.anki) usam o estado REAL do Anki e o agendador dele
+// (ankiSched.js), sem conversão para caixas ou FSRS. Os demais seguem o FSRS abaixo.
 
 // request_retention 0.9: meta de 90% de acerto (padrão do Anki).
 // enable_fuzz false: intervalos determinísticos (testáveis). Pode ligar em produção.
@@ -40,7 +46,7 @@ const DAY_MS = 86400000;
 export const SCHED_KEYS = [
   "fsrs", "due", "stability", "difficulty", "elapsed_days", "scheduled_days",
   "learning_steps", "reps", "lapses", "state", "last_review",
-  "box", "dueAt", "lastReview",
+  "box", "dueAt", "lastReview", "anki",
 ];
 
 /* ---------------- utilidades de data ---------------- */
@@ -147,6 +153,7 @@ function fromFsrsCard(c) {
 
 /** Garante o formato FSRS (migra cartão antigo). Não muta o original. */
 export function ensureFsrs(card, now = new Date()) {
+  if (card.anki) return card;
   if (card.fsrs && card.stability != null) return card;
   return { ...card, ...fromFsrsCard(toFsrsCard(card, now)) };
 }
@@ -158,8 +165,12 @@ export function ensureFsrs(card, now = new Date()) {
  * @param {object} card
  * @param {number} rating RATING.AGAIN | HARD | GOOD | EASY
  */
-export function rateCard(card, rating, now = new Date()) {
+export function rateCard(card, rating, now = new Date(), opts = {}) {
   if (![1, 2, 3, 4].includes(rating)) throw new RangeError(`Resposta inválida: ${rating}`);
+  if (card.anki) {
+    const { anki } = answerAnki(card.anki, rating, { now, timeMs: opts.timeMs, fuzz: opts.fuzz });
+    return { ...card, anki, ...deriveFromAnki(anki, now) };
+  }
   const result = scheduler.next(toFsrsCard(card, now), now, rating);
   return { ...card, ...fromFsrsCard(result.card) };
 }
@@ -183,6 +194,7 @@ export function formatInterval(ms) {
 
 /** Prévia dos 4 botões (tempo até a próxima revisão), sem alterar o cartão. */
 export function previewIntervals(card, now = new Date()) {
+  if (card.anki) return previewAnki(card.anki, now);
   const rec = scheduler.repeat(toFsrsCard(card, now), now);
   const label = (r) => formatInterval(new Date(rec[r].card.due).getTime() - now.getTime());
   return {
@@ -203,6 +215,7 @@ export function previewIntervals(card, now = new Date()) {
  */
 export function isDue(card, now = new Date()) {
   if (!card) return false;
+  if (card.anki) return isAnkiDue(card.anki, now);
   if (!card.fsrs) return isLegacyDue(card, todayISO(now));
   const today = todayISO(now);
   if (card.state === State.Review) {
@@ -215,6 +228,7 @@ export function isDue(card, now = new Date()) {
 
 /** O cartão ainda está em aprendizado (novo, aprendendo ou reaprendendo)? */
 export function isLearning(card) {
+  if (card && card.anki) return isAnkiLearning(card.anki);
   return !!card && card.state !== State.Review;
 }
 
@@ -245,6 +259,7 @@ export function withScheduling(card, scheduled) {
 /* ---------------- rótulo para a UI ---------------- */
 
 export function cardStatusLabel(card) {
+  if (card.anki) return ankiStatusLabel(card.anki);
   if (!card.fsrs) return `cx ${card.box || 1}`;
   if (card.state === State.New) return "novo";
   if (card.state !== State.Review) return "aprendendo";
