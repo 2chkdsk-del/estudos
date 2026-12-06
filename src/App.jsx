@@ -3,7 +3,7 @@ import {
   Plus, Trash2, Check, X, Clock, Calendar as CalendarIcon, Play, Pause,
   RotateCcw, BookOpen, Brain, BarChart3, Lightbulb, Newspaper, Bell,
   ChevronLeft, ChevronRight, Shuffle, Flame, Star, CircleDot, Sparkles,
-  Volume2, Award, Layers, ClipboardList, Wand2, Download, Upload, BellRing, Coffee, Trophy, Pencil, Hourglass,
+  Volume2, Award, HardDrive, Layers, ClipboardList, Wand2, Download, Upload, BellRing, Coffee, Trophy, Pencil, Hourglass,
   FolderInput, Square, CheckSquare, ListChecks, Undo2, HelpCircle
 } from "lucide-react";
 import {
@@ -725,6 +725,97 @@ export default function StudyPlanner() {
   );
 }
 
+/* Espaço do navegador: quanto os dados do app ocupam e quanto ainda cabe (estimativa) */
+const STORAGE_LIMIT_CHARS = 5 * 1024 * 1024; // o localStorage costuma aceitar ~5 MB por site (varia por navegador)
+const STORAGE_LABELS = {
+  decks: "Baralhos e cartões", subjects: "Matérias", schedule: "Cronograma", agenda: "Agenda", gamification: "Conquistas",
+  "plan-settings": "Configurações do plano", "library-meta": "Biblioteca (PDFs)", "pomo-settings": "Pomodoro", concursos: "Concursos", "help-seen": "Ajuda",
+};
+const fmtSize = (chars) => (chars >= 1024 * 1024 ? `${(chars / 1024 / 1024).toFixed(2)} MB` : `${Math.round(chars / 1024)} KB`);
+
+function StorageMeter() {
+  const [info, setInfo] = useState({ total: 0, items: [] });
+  const [open, setOpen] = useState(false);
+  const [est, setEst] = useState(null);
+
+  useEffect(() => {
+    const read = () => {
+      let total = 0;
+      const items = [];
+      try {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const k = window.localStorage.key(i);
+          const len = k.length + (window.localStorage.getItem(k) || "").length;
+          total += len;
+          if (k.startsWith(STORAGE_PREFIX)) items.push({ key: k.slice(STORAGE_PREFIX.length), len });
+        }
+      } catch { /* armazenamento indisponível */ }
+      items.sort((a, b) => b.len - a.len);
+      setInfo({ total, items });
+    };
+    read();
+    const t = setInterval(read, 3000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (!open || !navigator.storage || !navigator.storage.estimate) return;
+    navigator.storage.estimate().then(setEst).catch(() => {});
+  }, [open, info.total]);
+
+  const pct = Math.min(100, (info.total / STORAGE_LIMIT_CHARS) * 100);
+  const free = Math.max(0, STORAGE_LIMIT_CHARS - info.total);
+  const color = pct >= 80 ? COLORS.rose : pct >= 60 ? COLORS.gold : COLORS.teal;
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} title="Espaço usado pelos seus dados no navegador"
+        className="flex items-center gap-2 text-[11px] px-2.5 py-1.5 rounded-lg border"
+        style={{ borderColor: COLORS.cardBorder, color: COLORS.sub, background: "transparent" }}>
+        <HardDrive size={13} style={{ color }} />
+        <span className="font-mono" style={{ color }}>{Math.round(pct)}%</span>
+        <span className="hidden sm:block rounded-full overflow-hidden" style={{ width: 44, height: 5, background: COLORS.cardBorder }}>
+          <span className="block h-full" style={{ width: `${pct}%`, background: color }} />
+        </span>
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-2 z-50 rounded-xl border p-3 text-xs"
+          style={{ width: "min(92vw, 340px)", background: COLORS.card, borderColor: COLORS.cardBorder, color: COLORS.text, boxShadow: "0 8px 24px rgba(0,0,0,.45)" }}>
+          <div className="flex justify-between items-baseline mb-1">
+            <span className="font-semibold">Espaço dos dados</span>
+            <button type="button" onClick={() => setOpen(false)} style={{ color: COLORS.sub }}>fechar</button>
+          </div>
+          <div className="rounded-full overflow-hidden mb-2" style={{ height: 8, background: COLORS.cardBorder }}>
+            <div className="h-full" style={{ width: `${pct}%`, background: color }} />
+          </div>
+          <div className="flex justify-between font-mono">
+            <span>Ocupado: <b style={{ color }}>{fmtSize(info.total)}</b></span>
+            <span>Livre: <b>~{fmtSize(free)}</b></span>
+          </div>
+          <div className="mt-0.5" style={{ color: COLORS.sub }}>Limite estimado: {fmtSize(STORAGE_LIMIT_CHARS)} (varia por navegador)</div>
+          <div className="mt-3 space-y-1">
+            {info.items.filter((it) => it.len > 0).map((it) => (
+              <div key={it.key} className="flex justify-between gap-2">
+                <span className="truncate" style={{ color: COLORS.sub }}>{STORAGE_LABELS[it.key] || it.key}</span>
+                <span className="font-mono shrink-0">{fmtSize(it.len)}</span>
+              </div>
+            ))}
+          </div>
+          {est && est.usage != null && est.quota != null && (
+            <div className="mt-3 pt-2 border-t" style={{ borderColor: COLORS.cardBorder, color: COLORS.sub }}>
+              Total do app no navegador (inclui imagens e PDFs): <span className="font-mono" style={{ color: COLORS.text }}>{(est.usage / 1024 / 1024).toFixed(1)} MB</span> de ~{Math.round(est.quota / 1024 / 1024)} MB.
+            </div>
+          )}
+          {pct >= 80 ? (
+            <div className="mt-2" style={{ color: COLORS.rose }}>Perto do limite: salve um registro e apague cartões que não usa mais.</div>
+          ) : pct >= 60 ? (
+            <div className="mt-2" style={{ color: COLORS.gold }}>Passando de 60%: vale salvar um registro de segurança.</div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Header({ gam }) {
   const fileInputRef = useRef(null);
   const [msg, setMsg] = useState(null);
@@ -761,6 +852,7 @@ function Header({ gam }) {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {gam && <GamHeaderStrip gam={gam} />}
+          <StorageMeter />
           <Btn onClick={exportAllData} variant="ghost" small><Download size={13} /> Salvar registro</Btn>
           <Btn onClick={handleImportClick} variant="ghost" small><Upload size={13} /> Abrir registro</Btn>
           <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={handleFileChange} />
