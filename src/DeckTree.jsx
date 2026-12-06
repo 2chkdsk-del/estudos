@@ -145,10 +145,10 @@ export default function DeckTree({
 
         {flat.map(({ node, depth, hasChildren, isOpen, isLeaf }) => {
           const isActive = isLeaf && node.deckId === activeDeckId;
-          const isRenaming = renamingId === node.deckId;
+          const isRenaming = renamingId != null && renamingId === node.deckId;
           const total = countCards(node);
           const counts = countBuckets(node, bucketFn);
-          const isMoving = movingId === node.deckId;
+          const isMoving = movingId != null && movingId === node.deckId;
 
           return (
             <div key={node.path}>
