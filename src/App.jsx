@@ -251,12 +251,21 @@ async function closeSystemNotifications(tag) {
     if (reg && reg.getNotifications) (await reg.getNotifications({ tag })).forEach((n) => n.close());
   } catch { /* noop */ }
 }
+// "há 7 min" / "há menos de 1 min": quanto tempo faz que a fase terminou com o app em segundo plano
+function lateText(lateMs) {
+  if (!lateMs) return "";
+  const min = Math.round(lateMs / 60000);
+  return min < 1 ? "há menos de 1 min" : `há ${min} min`;
+}
 function fireAlert(alert) {
   const focus = alert.kind === "focus-done";
   const title = focus ? "Foco concluído!" : "Descanso acabou!";
+  const late = lateText(alert.lateMs);
   const body = focus
-    ? `Hora de descansar ${Math.round(alert.breakMs / 60000)} min. O descanso já começou.`
-    : "Hora de voltar aos estudos.";
+    ? (late
+      ? `Seu foco terminou ${late}. O descanso de ${Math.round(alert.breakMs / 60000)} min começou agora.`
+      : `Hora de descansar ${Math.round(alert.breakMs / 60000)} min. O descanso já começou.`)
+    : (late ? `O descanso terminou ${late}. Hora de voltar aos estudos.` : "Hora de voltar aos estudos.");
   playChime(alert.kind);
   vibrateAlert();
   showSystemNotification(title, body, "pomodoro");
@@ -427,6 +436,11 @@ function PomodoroAlert({ pomo }) {
         <h2 className="font-display text-2xl mb-2">{focusDone ? "Foco concluído!" : "O descanso acabou!"}</h2>
         {focusDone ? (
           <>
+            {a.lateMs > 0 && (
+              <p className="text-xs mb-2 rounded-lg px-3 py-2" style={{ background: `${COLORS.gold}22`, color: COLORS.gold }}>
+                Seu foco terminou {lateText(a.lateMs)}, com o app em segundo plano. O descanso começou agora, com o tempo cheio.
+              </p>
+            )}
             <p className="text-sm mb-3" style={{ color: COLORS.sub }}>Levante, beba água e descanse a vista. O descanso já começou:</p>
             <div className="font-mono text-4xl mb-1" style={{ color }}>{breakLeft}</div>
             <p className="text-[11px] mb-5" style={{ color: COLORS.sub }}>{a.breakMode === "long" ? "Pausa longa" : "Pausa curta"} em andamento. Você será avisado quando acabar.</p>
@@ -434,6 +448,11 @@ function PomodoroAlert({ pomo }) {
           </>
         ) : (
           <>
+            {a.lateMs > 0 && (
+              <p className="text-xs mb-2 rounded-lg px-3 py-2" style={{ background: `${COLORS.gold}22`, color: COLORS.gold }}>
+                O descanso terminou {lateText(a.lateMs)}, com o app em segundo plano.
+              </p>
+            )}
             <p className="text-sm mb-5" style={{ color: COLORS.sub }}>Hora de voltar aos estudos. Pronto para o próximo bloco de foco?</p>
             <div className="flex flex-col gap-2">
               <Btn onClick={pomo.startFocusNow} className="w-full justify-center"><Play size={15} /> Iniciar foco agora</Btn>
@@ -1563,7 +1582,7 @@ function Pomodoro({ pomo, settings, setSettings }) {
           <Btn onClick={pomo.testAlert} variant="ghost" small><Volume2 size={13} /> Testar alerta</Btn>
         </div>
         <p className="text-[11px] mt-3" style={{ color: COLORS.sub }}>
-          Dica: deixe o app aberto enquanto estuda. Enquanto o timer roda, o app pede para a tela não apagar; se o sistema suspender o navegador em segundo plano, o aviso pode chegar com atraso.
+          Dica: deixe o app aberto enquanto estuda. Enquanto o timer roda, o app pede para a tela não apagar; se o sistema suspender o app em segundo plano (tela apagada, outro app aberto), o aviso só aparece quando você voltar. Nesse caso o descanso começa na hora em que você volta, com o tempo cheio, e o aviso diz há quanto tempo o foco terminou.
         </p>
       </Card>
 
