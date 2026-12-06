@@ -116,6 +116,21 @@ export function countDue(node, isDueFn) {
   return n;
 }
 
+// Novo / Aprender / Revisar de um nó, somando todos os sub-baralhos (como o Anki).
+export function countBuckets(node, bucketFn) {
+  const out = { new: 0, learn: 0, review: 0 };
+  if (typeof bucketFn !== "function") return out;
+  for (const c of node.cards) {
+    const b = bucketFn(c);
+    if (b && out[b] !== undefined) out[b]++;
+  }
+  for (const child of node.children) {
+    const r = countBuckets(child, bucketFn);
+    out.new += r.new; out.learn += r.learn; out.review += r.review;
+  }
+  return out;
+}
+
 /* ---------------- renomear (move a subárvore) ---------------- */
 // Renomeia o deck `oldId` e todos os descendentes dele para o novo caminho.
 // Ex.: renomear "A" para "X::A" move "A", "A::B", "A::B::C" para

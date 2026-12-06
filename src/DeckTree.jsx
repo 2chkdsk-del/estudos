@@ -4,7 +4,7 @@ import {
   Pencil, Trash2, FolderInput,
 } from "lucide-react";
 import {
-  buildTree, flattenTree, countCards, countDue,
+  buildTree, flattenTree, countCards, countBuckets,
   normalizePath, leafName, parentPath, createChildName,
   renameDeckPath, moveDeckPath, uniqueDeckName,
 } from "./deckTree.js";
@@ -35,6 +35,12 @@ function InlineNameInput({ initial, onSubmit, onCancel }) {
   );
 }
 
+const BUCKET_COLS = [
+  { key: "new", label: "Novo", color: "#4C8DF6" },
+  { key: "learn", label: "Apr.", color: "#E5584F" },
+  { key: "review", label: "Rev.", color: "#43B16B" },
+];
+
 export default function DeckTree({
   decks,
   activeDeckId,
@@ -45,6 +51,7 @@ export default function DeckTree({
   onCreateRoot,
   onMoveDeck,
   isDueFn,
+  bucketFn,
 }) {
   const [expanded, setExpanded] = useState(() => new Set());
   const [renamingId, setRenamingId] = useState(null);
@@ -126,11 +133,21 @@ export default function DeckTree({
           </p>
         )}
 
+        {bucketFn && flat.length > 0 && (
+          <div className="flex items-center justify-end px-2 py-1 text-[10px] uppercase tracking-wide" style={{ color: COLORS.sub }}>
+            <div className="flex shrink-0" style={{ paddingRight: 96 }}>
+              {BUCKET_COLS.map((col) => (
+                <span key={col.key} className="w-8 text-right" style={{ color: col.color }}>{col.label}</span>
+              ))}
+            </div>
+          </div>
+        )}
+
         {flat.map(({ node, depth, hasChildren, isOpen, isLeaf }) => {
           const isActive = isLeaf && node.deckId === activeDeckId;
           const isRenaming = renamingId === node.deckId;
           const total = countCards(node);
-          const due = isDueFn ? countDue(node, isDueFn) : 0;
+          const counts = countBuckets(node, bucketFn);
           const isMoving = movingId === node.deckId;
 
           return (
@@ -178,13 +195,25 @@ export default function DeckTree({
                   >
                     {node.name}
                     <span className="ml-2 text-[10px] font-mono" style={{ color: COLORS.sub }}>
-                      ({total}{due ? ` · ${due} p/ revisar` : ""})
+                      ({total})
                     </span>
                   </button>
                 )}
 
+                {/* Novo (azul) · Aprender (vermelho) · Revisar (verde), somando os sub-baralhos */}
+                {!isRenaming && bucketFn && (
+                  <div className="flex shrink-0 font-mono text-[11px] tabular-nums" title="Novo · Aprender · Revisar (inclui os sub-baralhos)">
+                    {BUCKET_COLS.map((col) => (
+                      <span key={col.key} className="w-8 text-right"
+                        style={{ color: counts[col.key] ? col.color : COLORS.sub, opacity: counts[col.key] ? 1 : 0.45, fontWeight: counts[col.key] ? 600 : 400 }}>
+                        {counts[col.key]}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {!isRenaming && (
-                  <div className="flex items-center gap-0.5 shrink-0">
+                  <div className="flex items-center gap-0.5 shrink-0 justify-end" style={{ width: 92 }}>
                     <button
                       onClick={() => { setCreatingIn({ parentPath: node.path }); setExpanded((prev) => new Set(prev).add(node.path)); }}
                       title="Criar sub-baralho" className="p-0.5"

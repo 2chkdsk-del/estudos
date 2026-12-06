@@ -208,6 +208,34 @@ export function previewIntervals(card, now = new Date()) {
 /* ---------------- vencimento ---------------- */
 
 /**
+ * Em qual coluna da lista de baralhos o cartão conta hoje (como no Anki)?
+ *   "new"    cartão novo
+ *   "learn"  em aprendizado/reaprendizado, com a próxima etapa ainda hoje
+ *   "review" revisão vencida
+ *   null     nada a fazer hoje (ou suspenso)
+ */
+export function cardBucket(card, now = new Date()) {
+  if (!card) return null;
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  if (card.anki) {
+    const a = card.anki;
+    if (a.queue < 0) return null;
+    if (a.queue === 0) return "new";
+    if (a.queue === 1) return a.due * 1000 < endOfToday ? "learn" : null;
+    if (!isAnkiDue(a, now)) return null;
+    return a.queue === 3 ? "learn" : "review";
+  }
+  if (!card.fsrs) {
+    if (!isDue(card, now)) return null;
+    return (card.box || 1) === 1 && !card.lastReview ? "new" : "review";
+  }
+  if (card.state === State.New) return "new";
+  if (card.state === State.Review) return isDue(card, now) ? "review" : null;
+  const due = asDate(card.due);
+  return !due || due.getTime() < endOfToday ? "learn" : null;
+}
+
+/**
  * O cartão está para revisar agora?
  * - antigo (caixas): regra por dia, igual à anterior
  * - em revisão: vence no dia (dueAt <= hoje)

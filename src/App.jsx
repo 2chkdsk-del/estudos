@@ -22,6 +22,7 @@ import {
 import {
   RATING, rateCard, previewIntervals, isDue, isLearning,
   snapshotScheduling, restoreScheduling, withScheduling, cardStatusLabel,
+  cardBucket,
 } from "./fsrs.js";
 import { GamHeaderStrip, DailyGoalBar, RewardToast, AchievementsScreen } from "./GamificationUI.jsx";
 import { greeting, streakWarning, comebackMessage, narrativeForAction, goalHitMessage } from "./gamificationNarrative.js";
@@ -1697,6 +1698,7 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
           onCreateRoot={(full) => createDeck(full)}
           onMoveDeck={(id, newParent) => setDecks((prev) => moveDeckPath(prev, id, newParent))}
           isDueFn={isDue}
+          bucketFn={cardBucket}
         />
       </Card>
 

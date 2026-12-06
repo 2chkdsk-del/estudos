@@ -667,7 +667,7 @@ export async function buildApkgBlob(decks, opts = {}, deps = {}) {
           await addOriginalMedia(flds);
         } else {
           flds = (await htmlForApkg(c.front, c.html)) + SEP + (await htmlForApkg(c.back, c.html));
-          if (a && model && Array.isArray(model.flds) && model.flds.length === 2) mid = a.mid; // Básico editado: mantém o tipo
+          if (a && model && !model.type && Array.isArray(model.flds) && model.flds.length === 2) mid = a.mid; // Básico editado: mantém o tipo (Cloze editado cai no tipo do app)
         }
         if (mid === MODEL_ID) usesAppModel = true; else usedOrigModels.add(String(mid));
         const frontPlain = htmlToText(flds.split(SEP)[0]);
