@@ -65,6 +65,33 @@ const STUDY_METHODS = [
   { key: "pdf", label: "PDF" },
   { key: "video", label: "Vídeo aula" },
 ];
+// Quantas submatérias ainda faltam estudar por PDF e por vídeo aula (conforme as marcações de cada submatéria).
+// `pdf`/`video` = pendentes (não concluídas) · `pdfAll`/`videoAll` = total marcado · `unmarked` = pendentes sem marcação.
+function methodCounts(subtopics) {
+  const out = { pdf: 0, video: 0, pdfAll: 0, videoAll: 0, unmarked: 0 };
+  for (const t of subtopics || []) {
+    const m = t.methods || [];
+    if (m.includes("pdf")) { out.pdfAll++; if (!t.done) out.pdf++; }
+    if (m.includes("video")) { out.videoAll++; if (!t.done) out.video++; }
+    if (!m.length && !t.done) out.unmarked++;
+  }
+  return out;
+}
+const addCounts = (a, b) => ({ pdf: a.pdf + b.pdf, video: a.video + b.video, pdfAll: a.pdfAll + b.pdfAll, videoAll: a.videoAll + b.videoAll, unmarked: a.unmarked + b.unmarked });
+// Horários do cronograma semanal ainda não concluídos, por PDF e por vídeo aula.
+function slotMethodCounts(slots, subjects) {
+  const out = { pdf: 0, video: 0 };
+  for (const sl of slots || []) {
+    if (sl.done) continue;
+    const sub = subjects.find((x) => x.id === sl.subjectId)?.subtopics.find((t) => t.id === sl.subtopicId);
+    const m = (sub && sub.methods) || [];
+    if (m.includes("pdf")) out.pdf++;
+    if (m.includes("video")) out.video++;
+  }
+  return out;
+}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
 const DAYS = [
   { key: "seg", label: "Segunda" },
   { key: "ter", label: "Terça" },
@@ -1207,9 +1234,22 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
             <Btn onClick={addSubject} className="sm:col-span-2"><Check size={14} /> Adicionar matéria</Btn>
           </div>
         )}
+        {(() => {
+          const tot = subjects.reduce((acc, sj) => addCounts(acc, methodCounts(sj.subtopics)), { pdf: 0, video: 0, pdfAll: 0, videoAll: 0, unmarked: 0 });
+          if (!tot.pdfAll && !tot.videoAll && !tot.unmarked) return null;
+          return (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: COLORS.bg2 }}>
+              <span style={{ color: COLORS.sub }}>A estudar:</span>
+              <span><b className="font-mono" style={{ color: COLORS.gold }}>{tot.pdf}</b> <span style={{ color: COLORS.sub }}>{tot.pdf === 1 ? "PDF" : "PDFs"} (de {tot.pdfAll})</span></span>
+              <span><b className="font-mono" style={{ color: COLORS.gold }}>{tot.video}</b> <span style={{ color: COLORS.sub }}>{tot.video === 1 ? "vídeo aula" : "vídeo aulas"} (de {tot.videoAll})</span></span>
+              {tot.unmarked > 0 && <span style={{ color: COLORS.sub }}>· {plural(tot.unmarked, "pendente sem marcação", "pendentes sem marcação")}</span>}
+            </div>
+          );
+        })()}
         <div className="space-y-1.5">
           {subjects.map((s) => {
             const doneCount = s.subtopics.filter((t) => t.done).length;
+            const mc = methodCounts(s.subtopics);
             const isEditing = editingId === s.id;
             const est = estimate.perSubject[s.id];
             return (
@@ -1223,6 +1263,8 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
                       prova: {PROBABILITY[s.probability].label.toLowerCase()}
                     </span>
                   )}
+                  {mc.pdf > 0 && <span className="text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0" title={`${plural(mc.pdf, "submatéria", "submatérias")} para estudar por PDF`} style={{ background: COLORS.bg2, color: COLORS.gold }}>PDF {mc.pdf}</span>}
+                  {mc.video > 0 && <span className="text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0" title={`${plural(mc.video, "submatéria", "submatérias")} para estudar por vídeo aula`} style={{ background: COLORS.bg2, color: COLORS.gold }}>Vídeo {mc.video}</span>}
                   <span className="text-[10px] font-mono" style={{ color: COLORS.sub }}>{doneCount}/{s.subtopics.length} · dif. {s.difficulty}</span>
                   {est && !estimate.noCapacity && (
                     <span className="hidden sm:inline text-[10px] font-mono" style={{ color: COLORS.gold }}>{estimateLabel(est, estimate.noCapacity, estimate.over)}</span>
@@ -1365,6 +1407,19 @@ function Cronograma({ subjects, setSubjects, schedule, setSchedule, onCelebrate,
             </button>
           ))}
         </div>
+
+        {(() => {
+          const day = slotMethodCounts(schedule[activeDay], subjects);
+          const week = DAYS.reduce((acc, d) => { const c = slotMethodCounts(schedule[d.key], subjects); return { pdf: acc.pdf + c.pdf, video: acc.video + c.video }; }, { pdf: 0, video: 0 });
+          return (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: COLORS.bg2 }}>
+              <span style={{ color: COLORS.sub }}>Neste dia:</span>
+              <span><b className="font-mono" style={{ color: COLORS.gold }}>{day.pdf}</b> <span style={{ color: COLORS.sub }}>{day.pdf === 1 ? "PDF" : "PDFs"}</span></span>
+              <span><b className="font-mono" style={{ color: COLORS.gold }}>{day.video}</b> <span style={{ color: COLORS.sub }}>{day.video === 1 ? "vídeo aula" : "vídeo aulas"}</span></span>
+              <span style={{ color: COLORS.sub }}>· Semana: {week.pdf} {week.pdf === 1 ? "PDF" : "PDFs"} · {week.video} {week.video === 1 ? "vídeo aula" : "vídeo aulas"}</span>
+            </div>
+          );
+        })()}
 
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <span className="text-xs" style={{ color: COLORS.sub }}>Horário disponível:</span>
