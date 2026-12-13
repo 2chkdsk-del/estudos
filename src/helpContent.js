@@ -460,11 +460,13 @@ export const HELP_SECTIONS = [
           { p: "Abra um PDF e use a barra de ferramentas:" },
           {
             list: [
-              "Marca-texto: selecione um trecho e ele vira destaque na cor escolhida (amarelo, verde, rosa ou azul).",
+              "Marca-texto: selecione um trecho e ele vira destaque na cor escolhida (amarelo, verde, rosa, azul, preto ou branco).",
               "Texto: clique em qualquer ponto do PDF e digite. Enter confirma.",
               "Borracha: clique num destaque ou texto para excluir.",
-              "Zoom: de 80% a 300%.",
-              "Paginação: ◀ ▶ entre páginas.",
+              "Zoom: de 50% a 400%, pelos botões + e −, pela tecla + / −, ou Ctrl + roda do mouse. O botão de setas (ou a tecla 0) ajusta o PDF à largura da tela.",
+              "Páginas: ◀ ▶, as setas ← → do teclado, Home/End (primeira/última), ou digite o número da página e aperte Enter. Rolando a roda do mouse até o fim da página, o leitor passa para a próxima.",
+              "Rolagem: a área do PDF tem barras de rolagem próprias. Use PgUp/PgDn, Espaço ou as setas ↑ ↓ (Shift + ← → rola para o lado).",
+              "O botão \"Atalhos\" mostra a lista completa de teclas.",
               "Desfazer: Ctrl+Z ou botão \"Desfazer\".",
             ],
           },

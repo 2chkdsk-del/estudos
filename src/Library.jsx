@@ -3,7 +3,7 @@ import {
   BookOpen, Trash2, Search, FileText, NotebookPen,
   StickyNote, Upload, ArrowLeft, ExternalLink, Download, Tag,
   ArrowUp, ArrowDown, Pin, PinOff, ListChecks, Square, CheckSquare,
-  X, Highlighter, Type, Eraser, Undo2, ZoomIn, ZoomOut,
+  X, Highlighter, Type, Eraser, Undo2, ZoomIn, ZoomOut, ArrowLeftRight, Keyboard,
 } from "lucide-react";
 import RichTextEditor from "./RichTextEditor.jsx";
 import { htmlToPlainText } from "./richText.js";
@@ -594,7 +594,15 @@ function PdfSection({ item, onChange }) {
   const [pendingText, setPendingText] = useState(null);
   const [textValue, setTextValue] = useState("");
   const [totalPages, setTotalPages] = useState(0);
+  const [pageInput, setPageInput] = useState("1");
+  const [showKeys, setShowKeys] = useState(false);
 
+  const scrollRef = useRef(null); // área de leitura (com barras de rolagem)
+  const scrollIntent = useRef("top"); // onde posicionar a rolagem depois de redesenhar: top | bottom | zoom | keep
+  const zoomAnchor = useRef(null);
+  const edgeRef = useRef({ sum: 0, last: 0, lockUntil: 0 });
+  const wheelZoomAt = useRef(0);
+  const live = useRef({});
   const canvasRef = useRef(null);
   const overlayRef = useRef(null);
   const dragRef = useRef(null);
@@ -622,6 +630,7 @@ function PdfSection({ item, onChange }) {
         if (cancelled) { d.destroy().catch(() => {}); return; }
         setDoc(d);
         setTotalPages(d.numPages);
+        scrollIntent.current = "top";
         setPage(1);
       } catch (e) {
         if (!cancelled) setError(e.message || "Não foi possível carregar o PDF.");
@@ -685,6 +694,132 @@ function PdfSection({ item, onChange }) {
 
   const pageAnnotations = annotations.filter((a) => a.page === page);
   const factorFor = (a) => (a.v === 2 ? scale : 1);
+
+  /* ---- navegação: atalhos de teclado, zoom e rolagem ---- */
+  const clampScale = (v) => Math.min(4, Math.max(0.5, Math.round(v * 100) / 100));
+  const goPage = (n, where = "top") => {
+    if (!totalPages) return;
+    const t = Math.min(totalPages, Math.max(1, Math.round(Number(n) || 1)));
+    setPageInput(String(t));
+    if (t === page) {
+      if (where === "top" && scrollRef.current) scrollRef.current.scrollTo({ top: 0 });
+      return;
+    }
+    scrollIntent.current = where;
+    setPage(t);
+  };
+  const zoomTo = (v) => {
+    const next = clampScale(v);
+    if (next === scale) return;
+    const el = scrollRef.current;
+    // guarda o ponto central da tela para o zoom não "pular" para outro lugar da página
+    if (el) zoomAnchor.current = {
+      x: (el.scrollLeft + el.clientWidth / 2) / Math.max(1, el.scrollWidth),
+      y: (el.scrollTop + el.clientHeight / 2) / Math.max(1, el.scrollHeight),
+    };
+    scrollIntent.current = "zoom";
+    setScale(next);
+  };
+  const fitWidth = async () => {
+    const el = scrollRef.current;
+    if (!doc || !el) return;
+    try {
+      const pg = await doc.getPage(page);
+      const w = pg.getViewport({ scale: 1 }).width;
+      zoomTo(Math.floor(((el.clientWidth - 24) / w) * 20) / 20);
+    } catch { /* mantém o zoom */ }
+  };
+  live.current = { page, totalPages, scale, goPage, zoomTo, fitWidth };
+
+  useEffect(() => { setPageInput(String(page)); }, [page]);
+
+  // Depois de redesenhar a página, posiciona a rolagem (topo, rodapé ou o mesmo ponto do zoom).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const intent = scrollIntent.current;
+    if (intent === "zoom" && zoomAnchor.current) {
+      el.scrollLeft = zoomAnchor.current.x * el.scrollWidth - el.clientWidth / 2;
+      el.scrollTop = zoomAnchor.current.y * el.scrollHeight - el.clientHeight / 2;
+    } else if (intent === "bottom") {
+      el.scrollTop = el.scrollHeight;
+    } else if (intent === "top") {
+      el.scrollTop = 0;
+    }
+    scrollIntent.current = "keep";
+  }, [dims]);
+
+  // Atalhos de teclado (não atrapalham quando você está digitando um texto ou um número)
+  useEffect(() => {
+    const onKey = (e) => {
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      const el = scrollRef.current;
+      if (!el || el.offsetParent === null) return; // leitor não está visível
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+Z e o zoom do navegador seguem funcionando
+      if (e.key === " " && t && t.tagName === "BUTTON") return; // espaço em botão = clicar
+      const L = live.current;
+      const atBottom = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+      const atTop = () => el.scrollTop <= 1;
+      const pageDown = () => (atBottom() && L.page < L.totalPages ? L.goPage(L.page + 1, "top") : el.scrollBy({ top: el.clientHeight * 0.9, behavior: "smooth" }));
+      const pageUp = () => (atTop() && L.page > 1 ? L.goPage(L.page - 1, "bottom") : el.scrollBy({ top: -el.clientHeight * 0.9, behavior: "smooth" }));
+      let handled = true;
+      switch (e.key) {
+        case "ArrowRight": if (e.shiftKey) el.scrollBy({ left: 90 }); else L.goPage(L.page + 1); break;
+        case "ArrowLeft": if (e.shiftKey) el.scrollBy({ left: -90 }); else L.goPage(L.page - 1); break;
+        case "ArrowDown": el.scrollBy({ top: 70 }); break;
+        case "ArrowUp": el.scrollBy({ top: -70 }); break;
+        case "PageDown": pageDown(); break;
+        case "PageUp": pageUp(); break;
+        case " ": if (e.shiftKey) pageUp(); else pageDown(); break;
+        case "Home": L.goPage(1); break;
+        case "End": L.goPage(L.totalPages); break;
+        case "+": case "=": L.zoomTo(L.scale + 0.25); break;
+        case "-": case "_": L.zoomTo(L.scale - 0.25); break;
+        case "0": L.fitWidth(); break;
+        default: handled = false;
+      }
+      if (handled) e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Roda do mouse: Ctrl + roda = zoom; ao chegar no fim/início da página, continuar rolando troca de página.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const onWheel = (e) => {
+      const L = live.current;
+      const now = Date.now();
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        if (now - wheelZoomAt.current < 120) return;
+        wheelZoomAt.current = now;
+        L.zoomTo(L.scale + (e.deltaY < 0 ? 0.1 : -0.1));
+        return;
+      }
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      const edge = edgeRef.current;
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+      const atTop = el.scrollTop <= 0;
+      const down = e.deltaY > 0 && atBottom && L.page < L.totalPages;
+      const up = e.deltaY < 0 && atTop && L.page > 1;
+      if (!down && !up) { edge.sum = 0; return; }
+      e.preventDefault();
+      if (now < edge.lockUntil) return; // evita pular várias páginas com a inércia do touchpad
+      if (now - edge.last > 500) edge.sum = 0;
+      edge.last = now;
+      edge.sum += Math.abs(e.deltaY);
+      if (edge.sum > 200) {
+        edge.sum = 0;
+        edge.lockUntil = now + 700;
+        if (down) L.goPage(L.page + 1, "top"); else L.goPage(L.page - 1, "bottom");
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const addHighlight = (x, y, w, h) => {
     if (w < 2 || h < 2) return;
@@ -808,12 +943,15 @@ function PdfSection({ item, onChange }) {
               style={{ background: c.value, borderColor: color === c.value ? COLORS.gold : "rgba(255,255,255,0.35)", boxShadow: color === c.value ? `0 0 0 2px ${COLORS.gold}66` : "none" }} />
           ))}
           <span className="mx-1 h-4 w-px" style={{ background: COLORS.cardBorder }} />
-          <button onClick={() => setScale((s) => Math.max(0.8, s - 0.25))} title="Diminuir zoom" className="p-1.5 rounded" style={{ color: COLORS.sub }}>
+          <button onClick={() => zoomTo(scale - 0.25)} title="Diminuir zoom (tecla -)" className="p-1.5 rounded" style={{ color: COLORS.sub }}>
             <ZoomOut size={14} />
           </button>
           <span className="text-[10px] font-mono" style={{ color: COLORS.sub }}>{Math.round(scale * 100)}%</span>
-          <button onClick={() => setScale((s) => Math.min(3, s + 0.25))} title="Aumentar zoom" className="p-1.5 rounded" style={{ color: COLORS.sub }}>
+          <button onClick={() => zoomTo(scale + 0.25)} title="Aumentar zoom (tecla +)" className="p-1.5 rounded" style={{ color: COLORS.sub }}>
             <ZoomIn size={14} />
+          </button>
+          <button onClick={fitWidth} title="Ajustar à largura (tecla 0)" className="p-1.5 rounded" style={{ color: COLORS.sub }}>
+            <ArrowLeftRight size={14} />
           </button>
           <div className="flex-1" />
           <button onClick={undoLast} disabled={!undoStack.length} title="Desfazer (Ctrl+Z)" className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px]"
@@ -824,11 +962,26 @@ function PdfSection({ item, onChange }) {
 
         {totalPages > 0 && (
           <div className="flex items-center gap-2 px-3 py-1.5 border-b" style={{ borderColor: COLORS.cardBorder }}>
-            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} className="px-2 py-0.5 rounded text-[11px]"
+            <button onClick={() => goPage(page - 1)} disabled={page <= 1} title="Página anterior (←)" className="px-2 py-0.5 rounded text-[11px]"
               style={{ color: page <= 1 ? COLORS.sub + "44" : COLORS.sub }}>◀</button>
-            <span className="text-[11px] font-mono" style={{ color: COLORS.sub }}>Página {page} / {totalPages}</span>
-            <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-2 py-0.5 rounded text-[11px]"
+            <span className="text-[11px] font-mono" style={{ color: COLORS.sub }}>Página</span>
+            <input type="number" min={1} max={totalPages} value={pageInput}
+              onChange={(e) => setPageInput(e.target.value)}
+              onBlur={() => { const n = parseInt(pageInput, 10); if (Number.isFinite(n)) goPage(n); else setPageInput(String(page)); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                else if (e.key === "Escape") { setPageInput(String(page)); e.currentTarget.blur(); }
+              }}
+              title="Digite o número da página e aperte Enter"
+              className="w-14 rounded border px-1.5 py-0.5 text-[11px] font-mono text-center"
+              style={{ background: COLORS.bg2, borderColor: COLORS.cardBorder, color: COLORS.text }} />
+            <span className="text-[11px] font-mono" style={{ color: COLORS.sub }}>/ {totalPages}</span>
+            <button onClick={() => goPage(page + 1)} disabled={page >= totalPages} title="Próxima página (→)" className="px-2 py-0.5 rounded text-[11px]"
               style={{ color: page >= totalPages ? COLORS.sub + "44" : COLORS.sub }}>▶</button>
+            <button onClick={() => setShowKeys((v) => !v)} title="Atalhos do teclado" className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px]"
+              style={{ color: showKeys ? COLORS.gold : COLORS.sub, border: `1px solid ${showKeys ? COLORS.gold : COLORS.cardBorder}` }}>
+              <Keyboard size={12} /> Atalhos
+            </button>
             <div className="flex-1" />
             <span className="text-[10px] font-mono" style={{ color: COLORS.sub }}>
               {pageAnnotations.length} anotação(ões) nesta página
@@ -836,7 +989,28 @@ function PdfSection({ item, onChange }) {
           </div>
         )}
 
-        <div style={{ background: COLORS.bg2, padding: 12, minHeight: 200 }}>
+        {showKeys && totalPages > 0 && (
+          <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1 px-3 py-2 border-b text-[11px]" style={{ borderColor: COLORS.cardBorder, color: COLORS.sub }}>
+            {[
+              ["← →", "página anterior / próxima"],
+              ["Home  End", "primeira / última página"],
+              ["PgUp  PgDn  Espaço", "rolar a tela (no fim da página, passa para a próxima)"],
+              ["↑ ↓", "rolar um pouco · Shift + ← → rola para o lado"],
+              ["+  −", "aumentar / diminuir o zoom"],
+              ["0", "ajustar à largura da tela"],
+              ["Ctrl + roda do mouse", "zoom"],
+              ["Roda do mouse no fim da página", "continua na próxima página"],
+              ["Ctrl + Z", "desfazer a última anotação"],
+            ].map(([k, d]) => (
+              <div key={k} className="flex items-baseline gap-2">
+                <span className="font-mono px-1.5 py-0.5 rounded shrink-0" style={{ background: COLORS.bg2, color: COLORS.text }}>{k}</span>
+                <span>{d}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div ref={scrollRef} className="pdf-scroll" style={{ background: COLORS.bg2, padding: 12, minHeight: 200, maxHeight: "78vh", overflow: "auto" }}>
           {loading && <p className="p-6 text-center text-xs" style={{ color: COLORS.sub }}>Carregando PDF…</p>}
           {error && (
             <div className="p-6 text-center space-y-2">
