@@ -246,6 +246,15 @@ export const HELP_SECTIONS = [
         ],
       },
       {
+        id: "pomo-binaural",
+        title: "Som binaural — segurança",
+        blocks: [
+          { p: "Na aba Pomodoro, \"Ativar som binaural\" toca batidas binaurais geradas no próprio aparelho (não usa internet). O efeito depende de fones de ouvido, e o som funciona melhor em volume baixo. Enquanto toca, um chip flutuante permite pausar, silenciar ou parar em qualquer aba." },
+          { p: "Não use se você tem epilepsia, condições cardíacas, marcapasso ou está grávida. Em caso de tontura, enjoo, dor de cabeça ou desconforto, pare imediatamente. Faça pausas a cada 30–45 minutos." },
+          { tip: "Este som é um auxílio, não tratamento médico. As pesquisas sobre o efeito das batidas binaurais na concentração são inconclusivas: se não ajudar você, não precisa usar." },
+        ],
+      },
+      {
         id: "pomo-chip",
         title: "Chip flutuante do Pomodoro",
         blocks: [

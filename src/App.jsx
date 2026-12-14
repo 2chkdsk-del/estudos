@@ -24,6 +24,8 @@ import {
   snapshotScheduling, restoreScheduling, withScheduling, cardStatusLabel,
   cardBucket,
 } from "./fsrs.js";
+import BinauralChip from "./BinauralChip.jsx";
+import BinauralQuickStart from "./BinauralQuickStart.jsx";
 import { GamHeaderStrip, DailyGoalBar, RewardToast, AchievementsScreen } from "./GamificationUI.jsx";
 import { greeting, streakWarning, comebackMessage, narrativeForAction, goalHitMessage } from "./gamificationNarrative.js";
 import { estimateCompletion, examInfo, subtopicHours, MAX_DAYS } from "./estimate.js";
@@ -746,7 +748,14 @@ export default function StudyPlanner() {
             giveXP={giveXP} gam={gam} coach={coach} />
         )}
         {tab === "agenda" && <Agenda agenda={agenda} setAgenda={setAgenda} />}
-        {tab === "pomodoro" && <Pomodoro pomo={pomo} settings={pomoSettings} setSettings={setPomoSettings} />}
+        {tab === "pomodoro" && (
+          <>
+            <Pomodoro pomo={pomo} settings={pomoSettings} setSettings={setPomoSettings} />
+            <div className="mt-4">
+              <BinauralQuickStart />
+            </div>
+          </>
+        )}
         {tab === "flashcards" && <Flashcards decks={decks} setDecks={setDecks} giveXP={giveXP} undoXP={undoXP} getGam={getGam} />}
         {tab === "questoes" && <Questoes giveXP={giveXP} />}
         {tab === "biblioteca" && (
@@ -764,6 +773,7 @@ export default function StudyPlanner() {
       </main>
 
       <PomodoroChip pomo={pomo} tab={tab} setTab={setTab} />
+      <BinauralChip />
       <CelebrationToast celebration={celebration} onClose={() => setCelebration(null)} />
       <RewardToast reward={reward} onClose={() => setReward(null)} />
       <PomodoroAlert pomo={pomo} />
@@ -775,7 +785,7 @@ export default function StudyPlanner() {
 const STORAGE_LIMIT_CHARS = 5 * 1024 * 1024; // o localStorage costuma aceitar ~5 MB por site (varia por navegador)
 const STORAGE_LABELS = {
   decks: "Baralhos e cartões", subjects: "Matérias", schedule: "Cronograma", agenda: "Agenda", gamification: "Conquistas",
-  "plan-settings": "Configurações do plano", "library-meta": "Biblioteca (PDFs)", "pomo-settings": "Pomodoro", concursos: "Concursos", "help-seen": "Ajuda",
+  "plan-settings": "Configurações do plano", binaural: "Som binaural", "binaural-safety-ack": "Som binaural (aviso)", "library-meta": "Biblioteca (PDFs)", "pomo-settings": "Pomodoro", concursos: "Concursos", "help-seen": "Ajuda",
 };
 const fmtSize = (chars) => (chars >= 1024 * 1024 ? `${(chars / 1024 / 1024).toFixed(2)} MB` : `${Math.round(chars / 1024)} KB`);
 
