@@ -258,7 +258,7 @@ export default function BinauralChip() {
 
       {/* Aviso de uso prolongado (camada 3) */}
       {usageWarning && (
-        <div className="fixed bottom-36 right-4 z-[62] max-w-xs rounded-lg border p-3 text-xs"
+        <div className="fixed bottom-44 right-4 z-[62] max-w-xs rounded-lg border p-3 text-xs"
           style={{ background: COLORS.card, borderColor: COLORS.gold, color: COLORS.text }}>
           <div className="flex gap-2">
             <Coffee size={14} style={{ color: COLORS.gold }} className="shrink-0 mt-0.5" />

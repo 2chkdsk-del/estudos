@@ -63,6 +63,22 @@ export const HELP_SECTIONS = [
           { steps: ["Abra o link no navegador.", "Clique no ícone de instalar (⊕) na barra de endereço.", "Confirme. O app abre numa janela separada, como um programa."] },
         ],
       },
+      {
+        id: "lembretes-rapidos",
+        title: "Lembretes rápidos (post-it)",
+        blocks: [
+          { p: "O botão flutuante \"notas\" (canto inferior direito, acima do som binaural e do Pomodoro) abre um painel de lembretes rápidos. É um post-it global: você escreve uma frase e ela fica salva até você concluir ou apagar." },
+          {
+            steps: [
+              "Toque no botão \"notas\" (ou pressione a tecla N fora de um campo de texto).",
+              "Escreva o lembrete e aperte Enter (Shift+Enter quebra linha).",
+              "Para concluir, toque no quadrado ao lado; para editar, no lápis; para apagar, na lixeira.",
+              "O número ao lado do ícone mostra quantos lembretes estão abertos. Esc fecha o painel.",
+            ],
+          },
+          { tip: "Os lembretes ficam no seu aparelho, não vão para a internet, e entram no registro (backup .json). O botão \"limpar\" no topo do painel apaga de uma vez só os que você já concluiu." },
+        ],
+      },
     ],
   },
 

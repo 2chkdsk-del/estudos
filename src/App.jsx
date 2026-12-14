@@ -25,6 +25,7 @@ import {
   cardBucket,
 } from "./fsrs.js";
 import BinauralChip from "./BinauralChip.jsx";
+import QuickNotes from "./QuickNotes.jsx";
 import BinauralQuickStart from "./BinauralQuickStart.jsx";
 import { GamHeaderStrip, DailyGoalBar, RewardToast, AchievementsScreen } from "./GamificationUI.jsx";
 import { greeting, streakWarning, comebackMessage, narrativeForAction, goalHitMessage } from "./gamificationNarrative.js";
@@ -157,6 +158,7 @@ const DATA_KEYS = [
   "concursos",
   "gamification",
   "library-meta", // metadados + anotações da Biblioteca (os PDFs ficam no IndexedDB)
+  "quick-notes", // lembretes rápidos (post-it global)
 ];
 
 async function loadKey(key, fallback) {
@@ -774,6 +776,7 @@ export default function StudyPlanner() {
 
       <PomodoroChip pomo={pomo} tab={tab} setTab={setTab} />
       <BinauralChip />
+      <QuickNotes />
       <CelebrationToast celebration={celebration} onClose={() => setCelebration(null)} />
       <RewardToast reward={reward} onClose={() => setReward(null)} />
       <PomodoroAlert pomo={pomo} />
@@ -785,7 +788,7 @@ export default function StudyPlanner() {
 const STORAGE_LIMIT_CHARS = 5 * 1024 * 1024; // o localStorage costuma aceitar ~5 MB por site (varia por navegador)
 const STORAGE_LABELS = {
   decks: "Baralhos e cartões", subjects: "Matérias", schedule: "Cronograma", agenda: "Agenda", gamification: "Conquistas",
-  "plan-settings": "Configurações do plano", binaural: "Som binaural", "binaural-safety-ack": "Som binaural (aviso)", "library-meta": "Biblioteca (PDFs)", "pomo-settings": "Pomodoro", concursos: "Concursos", "help-seen": "Ajuda",
+  "plan-settings": "Configurações do plano", binaural: "Som binaural", "binaural-safety-ack": "Som binaural (aviso)", "library-meta": "Biblioteca (PDFs)", "pomo-settings": "Pomodoro", concursos: "Concursos", "help-seen": "Ajuda", "quick-notes": "Lembretes rápidos",
 };
 const fmtSize = (chars) => (chars >= 1024 * 1024 ? `${(chars / 1024 / 1024).toFixed(2)} MB` : `${Math.round(chars / 1024)} KB`);
 
