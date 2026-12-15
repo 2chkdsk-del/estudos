@@ -12,6 +12,9 @@ export const XP_REWARDS = {
   pomodoroFocus: 10,
   flashcardKnow: 2,
   questionRight: 3,
+  pdfUploaded: 5,
+  apkgImported: 10,
+  backupSaved: 3,
   dailyGoal: 30,
   weeklyMission: 100,
 };
@@ -110,7 +113,10 @@ export function makeGamState() {
     today: { date: null, xp: 0, subtopics: 0, pomodoros: 0, flashcards: 0 },
     unlocked: {},   // { badgeId: ISOdate }
     missions: null, // { weekKey, items: [{id, title, target, progress, done}] }
-    counters: { pomodoros: 0, flashcards: 0, questions: 0, subtopics: 0, subjects: 0, reviewsDone: 0 },
+    counters: {
+      pomodoros: 0, flashcards: 0, questions: 0, subtopics: 0, subjects: 0, reviewsDone: 0,
+      libraryUploads: 0, ankiImports: 0, backups: 0,
+    },
     awarded: {},    // chaves de recompensas "uma vez só" (evita ganhar XP marcando/desmarcando)
   };
 }
@@ -149,10 +155,14 @@ export const BADGES = [
   { id: "streak_3",     name: "Constância",         emoji: "🔥", desc: "3 dias seguidos estudando",   check: (g) => g.streak.current >= 3 },
   { id: "streak_7",     name: "Semana Perfeita",    emoji: "💪", desc: "7 dias seguidos",             check: (g) => g.streak.current >= 7 },
   { id: "streak_30",    name: "Mês de Ferro",       emoji: "💎", desc: "30 dias seguidos",            check: (g) => g.streak.current >= 30 },
+  { id: "maratonista",    name: "Maratonista",       emoji: "🏃", desc: "100 dias seguidos estudando",      check: (g) => g.streak.best >= 100 },
   { id: "pomodoro_10",  name: "Foco Inicial",       emoji: "🍅", desc: "10 ciclos de foco",           check: (g) => g.counters.pomodoros >= 10 },
   { id: "pomodoro_100", name: "Máquina de Foco",    emoji: "⚙️", desc: "100 ciclos de foco",          check: (g) => g.counters.pomodoros >= 100 },
   { id: "flash_50",     name: "Memória de Aço",     emoji: "🧠", desc: "50 cartões marcados 'Sabia'", check: (g) => g.counters.flashcards >= 50 },
   { id: "questions_100",name: "Mira Certeira",      emoji: "🎯", desc: "100 questões acertadas",      check: (g) => g.counters.questions >= 100 },
+  { id: "bibliotecario",  name: "Bibliotecário",     emoji: "📖", desc: "Enviar o 1º PDF à Biblioteca",     check: (g) => g.counters.libraryUploads >= 1 },
+  { id: "importador",     name: "Importador",        emoji: "📦", desc: "Importar 1 pacote do Anki",        check: (g) => g.counters.ankiImports >= 1 },
+  { id: "backup_feito",   name: "Backup Feito",      emoji: "💾", desc: "Salvar o 1º registro (.json)",     check: (g) => g.counters.backups >= 1 },
   { id: "level_5",      name: "Promoção",           emoji: "⭐", desc: "Alcançar nível 5",            check: (g) => levelFor(g.xp) >= 5 },
   { id: "level_10",     name: "Concursando Sério",  emoji: "🌟", desc: "Alcançar nível 10",           check: (g) => levelFor(g.xp) >= 10 },
   { id: "night_owl",    name: "Coruja",             emoji: "🦉", desc: "Estudar após 22h",            check: (g, ctx) => (ctx?.hour ?? new Date().getHours()) >= 22 },
@@ -280,6 +290,9 @@ export function award(gam, action, ctx = {}) {
     case "pomodoroFocus": t.pomodoros += 1; c.pomodoros += 1; break;
     case "flashcardKnow": t.flashcards += 1; c.flashcards += 1; break;
     case "questionRight": c.questions += 1; break;
+    case "pdfUploaded": c.libraryUploads += 1; break;
+    case "apkgImported": c.ankiImports += 1; break;
+    case "backupSaved": c.backups += 1; break;
     default: break;
   }
   g.counters = c;

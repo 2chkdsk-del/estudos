@@ -752,7 +752,7 @@ export default function StudyPlanner() {
   return (
     <div style={{ background: COLORS.bg, color: COLORS.text }} className="font-body min-h-screen w-full">
       <style>{FONT_STYLE}</style>
-      <Header gam={gam} />
+      <Header gam={gam} onBackupSaved={() => giveXP("backupSaved", { onceKey: `backup:${todayISO()}` })} />
       <nav className="sticky top-0 z-20 border-b overflow-x-auto" style={{ background: "rgba(15,24,38,0.92)", backdropFilter: "blur(8px)", borderColor: COLORS.cardBorder }}>
         <div className="flex gap-1 px-3 py-2 min-w-max">
           {tabs.map((t) => {
@@ -796,7 +796,7 @@ export default function StudyPlanner() {
         {tab === "questoes" && <Questoes giveXP={giveXP} />}
         {tab === "biblioteca" && (
           <Suspense fallback={<div className="py-16 text-center text-sm" style={{ color: COLORS.sub }}>Carregando biblioteca…</div>}>
-            <Library subjects={subjects} />
+            <Library subjects={subjects} onPdfUploaded={(id) => giveXP("pdfUploaded", { onceKey: `pdf:${id}` })} />
           </Suspense>
         )}
         {tab === "desempenho" && <Desempenho subjects={subjects} estimate={estimate} exam={exam} planSettings={planSettings} />}
@@ -933,7 +933,7 @@ function StorageMeter() {
   );
 }
 
-function Header({ gam }) {
+function Header({ gam, onBackupSaved }) {
   const fileInputRef = useRef(null);
   const [msg, setMsg] = useState(null);
 
@@ -970,7 +970,7 @@ function Header({ gam }) {
         <div className="flex items-center gap-2 flex-wrap">
           {gam && <GamHeaderStrip gam={gam} />}
           <StorageMeter />
-          <Btn onClick={exportAllData} variant="ghost" small><Download size={13} /> Salvar registro</Btn>
+          <Btn onClick={() => { exportAllData(); if (onBackupSaved) onBackupSaved(); }} variant="ghost" small><Download size={13} /> Salvar registro</Btn>
           <Btn onClick={handleImportClick} variant="ghost" small><Upload size={13} /> Abrir registro</Btn>
           <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={handleFileChange} />
           <div className="hidden sm:flex items-center justify-center w-14 h-14 rounded-full border-2" style={{ borderColor: COLORS.gold, color: COLORS.gold }}>
@@ -2116,6 +2116,7 @@ function AnkiPanel({ decks, setDecks, activeDeck }) {
     if (withProgress) parts.push(`${withProgress} com o progresso de revisão do Anki`);
     if (skipped) parts.push(`${skipped} sem frente/verso ignorado(s)`);
     setStatus({ type: "ok", text: parts.join(" · ") + "." + extra });
+    return merged;
   };
 
   const onFile = async (e) => {
@@ -2126,7 +2127,9 @@ function AnkiPanel({ decks, setDecks, activeDeck }) {
     try {
       if (/\.(apkg|colpkg)$/i.test(file.name)) {
         const r = await parseApkgFile(file);
-        finishImport(r.cards, r.skipped, r.imagesImported ? ` ${r.imagesImported} imagem(ns) importada(s). Áudios não são importados.` : " Áudios não são importados.", r.withProgress || 0, r.models || {});
+        const merged = finishImport(r.cards, r.skipped, r.imagesImported ? ` ${r.imagesImported} imagem(ns) importada(s). Áudios não são importados.` : " Áudios não são importados.", r.withProgress || 0, r.models || {});
+        // "Importador": só pacotes do Anki, e só se entrou/atualizou algo (a mesma chave evita XP repetido do mesmo arquivo)
+        if (merged && (merged.added > 0 || merged.updated > 0) && giveXP) giveXP("apkgImported", { onceKey: `apkg:${file.name}:${file.size}` });
       } else {
         const text = await file.text();
         const r = parseAnkiText(text, { defaultDeck: activeDeck?.name || file.name.replace(/\.[^.]+$/, "") });

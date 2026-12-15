@@ -63,7 +63,7 @@ function reindexSection(allItems, sectionItems) {
   return allItems.map((it) => (byId.has(it.id) ? byId.get(it.id) : it));
 }
 
-export default function Library({ subjects = [] }) {
+export default function Library({ subjects = [], onPdfUploaded }) {
   const [items, setItems] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
@@ -170,6 +170,7 @@ export default function Library({ subjects = [] }) {
       };
       setItems((prev) => [item, ...prev]);
       setOpenId(item.id);
+      if (onPdfUploaded) onPdfUploaded(item.id);
     } catch (err) { alert(err.message || "Não foi possível salvar o PDF."); }
   };
 

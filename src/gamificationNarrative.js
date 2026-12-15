@@ -43,6 +43,10 @@ const MESSAGES = {
     early_bird: "Madrugador. Quem estuda antes do sol larga na frente.",
     perfect_day: "Dia perfeito: a meta foi batida. Amanhã recomeça.",
     first_concurso: "Edital na mira. O alvo foi oficialmente registrado.",
+    maratonista: "Cem dias seguidos. Isso não é mais hábito — é identidade.",
+    bibliotecario: "Primeiro PDF na Biblioteca. O material agora tem onde morar.",
+    importador: "Pacote do Anki importado. Seu histórico veio junto — e continua contando.",
+    backup_feito: "Backup salvo. O Diário Oficial agora tem cópia de segurança.",
   },
 
   // Ações específicas (feedback curto)

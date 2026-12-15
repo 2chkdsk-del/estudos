@@ -216,6 +216,108 @@ describe("badges", () => {
 });
 
 /* =========================================================
+   NOVAS CONQUISTAS (Bibliotecário, Importador, Backup Feito, Maratonista)
+   ========================================================= */
+describe("novas conquistas", () => {
+  it("bibliotecario desbloqueia com 1 PDF enviado e não com 0", () => {
+    const g = makeGamState();
+    expect(evaluateBadges(g).gam.unlocked.bibliotecario).toBeUndefined();
+    g.counters.libraryUploads = 1;
+    const r = evaluateBadges(g);
+    expect(r.gam.unlocked.bibliotecario).toBeDefined();
+    expect(r.newly.some((b) => b.id === "bibliotecario")).toBe(true);
+  });
+
+  it("importador desbloqueia com 1 pacote do Anki e não com 0", () => {
+    const g = makeGamState();
+    expect(evaluateBadges(g).gam.unlocked.importador).toBeUndefined();
+    g.counters.ankiImports = 1;
+    expect(evaluateBadges(g).gam.unlocked.importador).toBeDefined();
+  });
+
+  it("backup_feito desbloqueia com 1 registro salvo e não com 0", () => {
+    const g = makeGamState();
+    expect(evaluateBadges(g).gam.unlocked.backup_feito).toBeUndefined();
+    g.counters.backups = 1;
+    expect(evaluateBadges(g).gam.unlocked.backup_feito).toBeDefined();
+  });
+
+  it("maratonista depende do recorde (best) de 100 dias, não da ofensiva atual", () => {
+    const g = makeGamState();
+    g.streak.best = 99;
+    expect(evaluateBadges(g).gam.unlocked.maratonista).toBeUndefined();
+    g.streak.current = 0;
+    g.streak.best = 100;
+    expect(evaluateBadges(g).gam.unlocked.maratonista).toBeDefined();
+  });
+
+  it("award('pdfUploaded') conta, dá XP e desbloqueia o badge", () => {
+    const r = award(freshGam(), "pdfUploaded");
+    expect(r.gam.counters.libraryUploads).toBe(1);
+    expect(r.gainedXP).toBeGreaterThanOrEqual(XP_REWARDS.pdfUploaded);
+    expect(r.newBadges.some((b) => b.id === "bibliotecario")).toBe(true);
+  });
+
+  it("award('apkgImported') conta, dá XP e desbloqueia o badge", () => {
+    const r = award(freshGam(), "apkgImported");
+    expect(r.gam.counters.ankiImports).toBe(1);
+    expect(r.gainedXP).toBeGreaterThanOrEqual(XP_REWARDS.apkgImported);
+    expect(r.newBadges.some((b) => b.id === "importador")).toBe(true);
+  });
+
+  it("award('backupSaved') conta, dá XP e desbloqueia o badge", () => {
+    const r = award(freshGam(), "backupSaved");
+    expect(r.gam.counters.backups).toBe(1);
+    expect(r.gainedXP).toBeGreaterThanOrEqual(XP_REWARDS.backupSaved);
+    expect(r.newBadges.some((b) => b.id === "backup_feito")).toBe(true);
+  });
+
+  it("essas ações não contam como dia de estudo (ofensiva não muda)", () => {
+    const g = freshGam();
+    for (const a of ["pdfUploaded", "apkgImported", "backupSaved"]) {
+      expect(award(g, a).gam.streak.current).toBe(g.streak.current);
+    }
+  });
+
+  it("onceKey impede XP repetido pelo mesmo PDF, arquivo ou dia de backup", () => {
+    let r = award(freshGam(), "backupSaved", { onceKey: "backup:2026-12-15" });
+    expect(r.gainedXP).toBeGreaterThan(0);
+    r = award(r.gam, "backupSaved", { onceKey: "backup:2026-12-15" });
+    expect(r.skipped).toBe(true);
+    expect(r.gam.counters.backups).toBe(1);
+  });
+
+  it("normalizeGam completa os novos contadores em estados antigos", () => {
+    const g = normalizeGam({ xp: 10, counters: { pomodoros: 5 } });
+    expect(g.counters.pomodoros).toBe(5);
+    expect(g.counters.libraryUploads).toBe(0);
+    expect(g.counters.ankiImports).toBe(0);
+    expect(g.counters.backups).toBe(0);
+  });
+
+  it("há 19 conquistas, todas com id único", () => {
+    expect(BADGES).toHaveLength(19);
+    expect(new Set(BADGES.map((b) => b.id)).size).toBe(19);
+  });
+
+  it("cada conquista nova tem narrativa própria", () => {
+    for (const id of ["maratonista", "bibliotecario", "importador", "backup_feito"]) {
+      expect(narrativeForAchievement({ kind: "badge", badgeId: id })).toBeTruthy();
+    }
+    expect(narrativeForAchievement({ kind: "badge", badgeId: "bibliotecario" }).toLowerCase()).toContain("pdf");
+    expect(narrativeForAchievement({ kind: "badge", badgeId: "importador" }).toLowerCase()).toContain("anki");
+    expect(narrativeForAchievement({ kind: "badge", badgeId: "backup_feito" }).toLowerCase()).toContain("backup");
+    expect(narrativeForAchievement({ kind: "badge", badgeId: "maratonista" }).toLowerCase()).toContain("cem dias");
+  });
+
+  it("narrativeForReward inclui a narrativa das novas conquistas", () => {
+    const text = narrativeForReward({ levelUp: false, newLevel: 1, prevLevel: 1, newBadges: [{ id: "bibliotecario" }, { id: "importador" }] });
+    expect(text).toContain("PDF");
+    expect(text).toContain("Anki");
+  });
+});
+
+/* =========================================================
    MISSÕES
    ========================================================= */
 describe("missões", () => {

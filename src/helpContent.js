@@ -554,6 +554,9 @@ export const HELP_SECTIONS = [
               "Bloco de foco (Pomodoro): 10 XP.",
               "Cartão \"Sabia\": 2 XP.",
               "Questão certa: 3 XP.",
+              "Enviar um PDF à Biblioteca: 5 XP.",
+              "Importar um pacote do Anki: 10 XP (uma vez por arquivo).",
+              "Salvar um registro (backup): 3 XP (uma vez por dia).",
             ],
           },
           { p: "O nível sobe com o XP acumulado e cada nível exige mais XP que o anterior. O cabeçalho do app mostra o nível, o cargo e a barra de progresso." },
@@ -617,7 +620,7 @@ export const HELP_SECTIONS = [
         id: "g-carimbos",
         title: "Conquistas (carimbos)",
         blocks: [
-          { p: "São 15 conquistas desbloqueáveis:" },
+          { p: "São 19 conquistas desbloqueáveis:" },
           {
             list: [
               "Primeiro Passo (1 submatéria).",
@@ -625,10 +628,14 @@ export const HELP_SECTIONS = [
               "Constância (3 dias).",
               "Semana Perfeita (7 dias).",
               "Mês de Ferro (30 dias).",
+              "Maratonista (100 dias seguidos).",
               "Foco Inicial (10 ciclos).",
               "Máquina de Foco (100 ciclos).",
               "Memória de Aço (50 cartões).",
               "Mira Certeira (100 questões).",
+              "Bibliotecário (1 PDF na Biblioteca).",
+              "Importador (1 pacote do Anki).",
+              "Backup Feito (1 registro salvo).",
               "Promoção (nível 5).",
               "Concursando Sério (nível 10).",
               "Coruja (estudar após 22h).",
