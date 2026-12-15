@@ -174,10 +174,13 @@ async function saveKey(key, value) {
     window.localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(value));
   } catch (e) {
     console.error("storage save failed", key, e);
+    // avisa na tela: sem isso o usuário acha que está salvo (ex.: armazenamento do navegador cheio)
+    try { window.dispatchEvent(new CustomEvent("plano:save-failed", { detail: { key } })); } catch { /* noop */ }
   }
 }
 
 function exportAllData() {
+  window.dispatchEvent(new Event("plano:flush-saves")); // grava antes o que estiver aguardando
   const payload = { app: "diario-oficial-estudos", version: 1, exportedAt: new Date().toISOString(), data: {} };
   DATA_KEYS.forEach((key) => {
     const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${key}`);
@@ -203,6 +206,7 @@ function importAllData(file, onDone) {
     try {
       const parsed = JSON.parse(reader.result);
       const data = parsed?.data && typeof parsed.data === "object" ? parsed.data : parsed;
+      window.dispatchEvent(new Event("plano:discard-saves")); // uma gravação pendente não pode sobrescrever o que foi importado
       DATA_KEYS.forEach((key) => {
         if (data[key] !== undefined) {
           window.localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(data[key]));
@@ -668,7 +672,37 @@ export default function StudyPlanner() {
   useEffect(() => { if (loaded) saveKey("subjects", subjects); }, [subjects, loaded]);
   useEffect(() => { if (loaded) saveKey("schedule", schedule); }, [schedule, loaded]);
   useEffect(() => { if (loaded) saveKey("agenda", agenda); }, [agenda, loaded]);
-  useEffect(() => { if (loaded) saveKey("decks", decks); }, [decks, loaded]);
+  // Baralhos: gravação com pequeno atraso (600 ms) para não serializar a coleção inteira a cada clique.
+  // O que estiver pendente é gravado na hora ao fechar/esconder a página ou ao salvar um registro.
+  const decksRef = useRef(decks);
+  const decksSaveTimer = useRef(null);
+  useEffect(() => {
+    if (!loaded) return;
+    decksRef.current = decks;
+    if (decksSaveTimer.current) clearTimeout(decksSaveTimer.current);
+    decksSaveTimer.current = setTimeout(() => { decksSaveTimer.current = null; saveKey("decks", decksRef.current); }, 600);
+  }, [decks, loaded]);
+  useEffect(() => {
+    const flush = () => {
+      if (!decksSaveTimer.current) return;
+      clearTimeout(decksSaveTimer.current);
+      decksSaveTimer.current = null;
+      saveKey("decks", decksRef.current);
+    };
+    const discard = () => { if (decksSaveTimer.current) { clearTimeout(decksSaveTimer.current); decksSaveTimer.current = null; } };
+    const onVis = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("plano:flush-saves", flush);
+    window.addEventListener("plano:discard-saves", discard);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("plano:flush-saves", flush);
+      window.removeEventListener("plano:discard-saves", discard);
+      document.removeEventListener("visibilitychange", onVis);
+      flush();
+    };
+  }, []);
   useEffect(() => { if (loaded) saveKey("pomo-settings", pomoSettings); }, [pomoSettings, loaded]);
   useEffect(() => { if (loaded) saveKey("plan-settings", planSettings); }, [planSettings, loaded]);
   useEffect(() => { if (loaded) saveKey(GAM_STORAGE_KEY, gam); }, [gam, loaded]);
@@ -777,6 +811,7 @@ export default function StudyPlanner() {
       <PomodoroChip pomo={pomo} tab={tab} setTab={setTab} />
       <BinauralChip />
       <QuickNotes />
+      <SaveFailedBanner />
       <CelebrationToast celebration={celebration} onClose={() => setCelebration(null)} />
       <RewardToast reward={reward} onClose={() => setReward(null)} />
       <PomodoroAlert pomo={pomo} />
@@ -792,10 +827,30 @@ const STORAGE_LABELS = {
 };
 const fmtSize = (chars) => (chars >= 1024 * 1024 ? `${(chars / 1024 / 1024).toFixed(2)} MB` : `${Math.round(chars / 1024)} KB`);
 
+/* Aviso quando o navegador recusa gravar (normalmente: armazenamento cheio) */
+function SaveFailedBanner() {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const on = () => setFailed(true);
+    window.addEventListener("plano:save-failed", on);
+    return () => window.removeEventListener("plano:save-failed", on);
+  }, []);
+  if (!failed) return null;
+  return (
+    <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[90] w-[92vw] max-w-md rounded-lg border p-3 text-xs shadow-lg"
+      style={{ background: COLORS.card, borderColor: COLORS.rose, color: COLORS.text }}>
+      <b style={{ color: COLORS.rose }}>Não consegui salvar suas últimas alterações.</b> O armazenamento do navegador deve estar cheio.
+      Use "Salvar registro" (botão no topo) para guardar um backup e apague cartões que não usa mais.
+      <button type="button" onClick={() => setFailed(false)} className="ml-2 underline" style={{ color: COLORS.gold }}>ok</button>
+    </div>
+  );
+}
+
 function StorageMeter() {
   const [info, setInfo] = useState({ total: 0, items: [] });
   const [open, setOpen] = useState(false);
   const [est, setEst] = useState(null);
+  const readRef = useRef(null);
 
   useEffect(() => {
     const read = () => {
@@ -812,9 +867,12 @@ function StorageMeter() {
       items.sort((a, b) => b.len - a.len);
       setInfo({ total, items });
     };
+    readRef.current = read;
     read();
-    const t = setInterval(read, 3000);
-    return () => clearInterval(t);
+    const t = setInterval(() => { if (!document.hidden) read(); }, 10000);
+    const onVis = () => { if (!document.hidden) read(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, []);
 
   useEffect(() => {
@@ -827,7 +885,7 @@ function StorageMeter() {
   const color = pct >= 80 ? COLORS.rose : pct >= 60 ? COLORS.gold : COLORS.teal;
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} title="Espaço usado pelos seus dados no navegador"
+      <button type="button" onClick={() => { if (readRef.current) readRef.current(); setOpen((o) => !o); }} title="Espaço usado pelos seus dados no navegador"
         className="flex items-center gap-2 text-[11px] px-2.5 py-1.5 rounded-lg border"
         style={{ borderColor: COLORS.cardBorder, color: COLORS.sub, background: "transparent" }}>
         <HardDrive size={13} style={{ color }} />
@@ -1732,6 +1790,8 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
   useEffect(() => { setSelected(new Set()); setSelectMode(false); setEditingId(null); }, [activeDeckId]);
 
   const current = activeDeck && queue.length ? activeDeck.cards.find((c) => c.id === queue[0]) : null;
+  // tempos dos 4 botões (Errei/Difícil/Bom/Fácil): calculados uma vez por cartão, não a cada atualização da tela
+  const previews = useMemo(() => (current ? previewIntervals(current) : null), [current]);
   // tempo até a resposta (ms), gravado no histórico dos cartões importados do Anki
   const shownAtRef = useRef(Date.now());
   const currentId = current ? current.id : null;
@@ -1960,7 +2020,7 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
                     ].map((b) => (
                       <Btn key={b.key} variant={b.variant} onClick={() => markCard(b.rating)} className="flex-col justify-center !gap-0.5">
                         <span>{b.label}</span>
-                        <span className="text-[10px] font-mono opacity-80">{previewIntervals(current)[b.key]}</span>
+                        <span className="text-[10px] font-mono opacity-80">{previews ? previews[b.key] : ""}</span>
                       </Btn>
                     ))}
                   </div>
@@ -2161,7 +2221,9 @@ function Questoes({ giveXP }) {
     } catch (e) {
       setError(e.message.includes("GEMINI_API_KEY")
         ? "Configure sua chave da API do Gemini nas variáveis de ambiente do Netlify (GEMINI_API_KEY) para usar este recurso."
-        : "Não foi possível gerar as questões agora. Tente novamente.");
+        : e.message.includes("Tempo esgotado")
+          ? "O modelo demorou demais para responder. Tente de novo ou use um tema mais específico."
+          : "Não foi possível gerar as questões agora. Tente novamente.");
     } finally {
       setLoading(false);
     }

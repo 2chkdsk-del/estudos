@@ -38,9 +38,16 @@ function normalize(parsed) {
   return { questions };
 }
 
-async function callModel(model, apiKey, topic) {
+// Tempo máximo (ms) para toda a geração, somando as tentativas com os modelos. As funções do Netlify
+// têm limite de ~10 s no plano gratuito (até ~26 s em planos pagos): se passar disso o Netlify derruba a
+// função e o app só vê um erro genérico. Em plano com limite maior, defina GEMINI_TIMEOUT_MS (ex.: 24000).
+const BUDGET_MS = Number(process.env.GEMINI_TIMEOUT_MS) || 9000;
+const MIN_TRY_MS = 1500; // não vale começar outra tentativa com menos tempo que isso
+
+async function callModel(model, apiKey, topic, timeoutMs) {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
+    signal: AbortSignal.timeout(timeoutMs),
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
       contents: [{ parts: [{ text: buildPrompt(topic) }] }],
@@ -79,18 +86,27 @@ exports.handler = async function (event) {
   }
 
   let lastError = null;
+  let timedOut = false;
+  const deadline = Date.now() + BUDGET_MS;
   for (const model of MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining < MIN_TRY_MS) { timedOut = true; break; }
     try {
-      const result = await callModel(model, apiKey, String(topic).trim());
+      const result = await callModel(model, apiKey, String(topic).trim(), remaining);
       return { statusCode: 200, headers: { "Content-Type": "application/json" }, body: JSON.stringify(result) };
     } catch (err) {
       lastError = err;
       console.error(`Falha com ${model}:`, err.message);
+      // Estourou o tempo: não há mais tempo para tentar outro modelo
+      if (err.name === "TimeoutError" || err.name === "AbortError") { timedOut = true; break; }
       // Chave inválida/sem permissão: trocar de modelo não ajuda
       if (err.status === 400 || err.status === 401 || err.status === 403) break;
     }
   }
 
+  if (timedOut) {
+    return { statusCode: 504, body: JSON.stringify({ error: "Tempo esgotado ao gerar as questões", timeout: true }) };
+  }
   return {
     statusCode: 500,
     body: JSON.stringify({ error: "Falha ao gerar questões", details: lastError ? lastError.message : "desconhecido" }),

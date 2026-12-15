@@ -204,6 +204,9 @@ export function mergeImportedCards(decks, cards, makeId, meta = {}) {
   };
   const byGuid = new Map();
   out.forEach((d, di) => d.cards.forEach((c, ci) => { if (c.guid) byGuid.set(c.guid, [di, ci]); }));
+  // índice dos baralhos por nome (sem diferenciar maiúsculas): evita varrer a lista a cada cartão
+  const deckIndex = new Map();
+  out.forEach((d, i) => { const k = d.name.toLowerCase(); if (!deckIndex.has(k)) deckIndex.set(k, i); });
   let added = 0;
   let dup = 0;
   let updated = 0;
@@ -222,8 +225,10 @@ export function mergeImportedCards(decks, cards, makeId, meta = {}) {
       continue;
     }
     const name = (c.deck || "Importados").trim() || "Importados";
-    let deck = out.find((d) => d.name.toLowerCase() === name.toLowerCase());
-    if (!deck) { deck = { id: makeId(), name, cards: [] }; out.push(deck); }
+    const lower = name.toLowerCase();
+    let di = deckIndex.get(lower);
+    if (di === undefined) { out.push({ id: makeId(), name, cards: [] }); di = out.length - 1; deckIndex.set(lower, di); }
+    const deck = out[di];
     const set = setFor(deck);
     const k = keyOf(c);
     if (set.has(k)) { dup++; continue; }
@@ -234,7 +239,7 @@ export function mergeImportedCards(decks, cards, makeId, meta = {}) {
     if (c.anki) card.anki = c.anki;
     if (c.dueAt) card.dueAt = c.dueAt;
     if (c.lastReview) card.lastReview = c.lastReview;
-    if (c.guid) { card.guid = c.guid; byGuid.set(c.guid, [out.indexOf(deck), deck.cards.length]); }
+    if (c.guid) { card.guid = c.guid; byGuid.set(c.guid, [di, deck.cards.length]); }
     deck.cards.push(card);
     attachDeckMeta(deck, c, meta);
     added++;

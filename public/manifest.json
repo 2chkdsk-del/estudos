@@ -2,10 +2,12 @@
   "name": "Diário Oficial da Aprovação",
   "short_name": "Plano de Estudos",
   "description": "Cronograma, agenda, pomodoro, flashcards e questões para concursos públicos",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
+  "categories": ["education", "productivity"],
   "background_color": "#0F1826",
   "theme_color": "#0F1826",
   "icons": [
