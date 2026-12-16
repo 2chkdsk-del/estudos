@@ -1,6 +1,6 @@
 // ankiSched.js
 // Agendador que usa o ESTADO REAL do Anki (cartões importados de um .apkg), em vez de
-// converter para caixas ou FSRS. Segue as regras do agendador v2 do Anki (SM-2):
+// converter para caixas ou FSRS. Segue o agendador v3 do Anki (SM-2), conferido contra o motor real do Anki 26.11:
 //   - novo -> passos de aprendizado -> graduação (intervalo em dias + fator de facilidade)
 //   - revisão: Difícil / Bom / Fácil mudam intervalo e fator; Errei vira lapso (reaprendizado)
 //   - respeita as opções do baralho lidas do arquivo (passos, intervalo máximo, bônus do Fácil...)
@@ -85,54 +85,43 @@ export function ankiDueToISO(a, now = new Date()) {
   return null;
 }
 
-/* ---------------- fuzz (variação aleatória do Anki) ---------------- */
-function fuzzRange(ivl) {
-  let fuzz;
-  if (ivl < 2) return [1, 1];
-  if (ivl === 2) return [2, 3];
-  if (ivl < 7) fuzz = Math.trunc(ivl * 0.25);
-  else if (ivl < 30) fuzz = Math.max(2, Math.trunc(ivl * 0.15));
-  else fuzz = Math.max(4, Math.trunc(ivl * 0.05));
-  fuzz = Math.max(fuzz, 1);
-  return [ivl - fuzz, ivl + fuzz];
+/* ---------------- intervalos de revisão (como o v3 do Anki) ---------------- */
+// Faixas da variação aleatória: [de, até, fator]. A variação (delta) cresce com o intervalo.
+const FUZZ_RANGES = [[2.5, 7, 0.15], [7, 20, 0.1], [20, Infinity, 0.05]];
+function fuzzDelta(iv) {
+  if (iv < 2.5) return 0;
+  return FUZZ_RANGES.reduce((d, [from, to, f]) => d + f * Math.max(0, Math.min(to, iv) - from), 1);
 }
-function fuzzed(ivl, rnd) {
-  const [lo, hi] = fuzzRange(ivl);
+/**
+ * Intervalo em dias, limitado a [minimum, maximum]. Sem `fuzz` arredonda; com `fuzz` sorteia entre
+ * round(iv - delta) e round(iv + delta) (o v3 limita o intervalo ANTES de calcular a variação).
+ */
+function reviewInterval(iv, minimum, maximum, fuzz, rnd) {
+  const mn = Math.min(Math.max(minimum, 1), maximum);
+  const x = Math.min(Math.max(iv, mn), maximum);
+  if (!fuzz) return Math.round(x);
+  const d = fuzzDelta(x);
+  const lo = Math.min(Math.max(Math.round(x - d), mn), maximum);
+  const hi = Math.min(Math.max(Math.round(x + d), mn), maximum);
   return lo + Math.floor(rnd() * (hi - lo + 1));
 }
-function constrainedIvl(ivl, c, prev, fuzz, rnd) {
-  let v = Math.trunc(ivl * c.ifc);
-  if (fuzz) v = fuzzed(v, rnd);
-  v = Math.max(v, prev + 1, 1);
-  return Math.min(v, c.maxIvl);
-}
+// Novo intervalo depois de um lapso (e de "Errei" no reaprendizado, que aplica a redução de novo).
+const lapseInterval = (a, c, fuzz, rnd) => reviewInterval(Math.max(a.ivl * c.mult, c.minInt), 1, c.maxIvl, fuzz, rnd);
 
 /* ---------------- passos de aprendizado ---------------- */
+// `left` = passos restantes. (Coleções antigas guardam também "passos que cabem hoje" x 1000; só o resto da divisão por 1000 importa.)
+const remaining = (left) => left % 1000;
 const delayForGrade = (delays, left) => {
-  const l = left % 1000;
-  const d = delays[delays.length - l];
+  const d = delays[delays.length - remaining(left)];
   return (d !== undefined ? d : delays.length ? delays[0] : 1) * 60;
 };
+// Difícil no aprendizado: no primeiro passo, média entre o passo atual e o próximo;
+// nos demais, repete o passo atual. Com um único passo, 1,5x o passo.
 const delayForRepeat = (delays, left) => {
   const d1 = delayForGrade(delays, left);
-  const d2 = delays.length > 1 ? delayForGrade(delays, left - 1) : d1 * 2;
+  const d2 = delays.length > 1 ? delayForGrade(delays, remaining(left) - 1) : d1 * 2;
   return Math.trunc((d1 + Math.max(d1, d2)) / 2);
 };
-function leftToday(delays, left, nowSec, cutoff) {
-  const ds = delays.slice(-left);
-  let t = nowSec;
-  let ok = 0;
-  for (let i = 0; i < ds.length; i++) {
-    t += Math.trunc(ds[i] * 60);
-    if (t > cutoff) break;
-    ok = i;
-  }
-  return ok + 1;
-}
-function startingLeft(delays, nowSec, cutoff) {
-  const tot = delays.length;
-  return tot + leftToday(delays, tot, nowSec, cutoff) * 1000;
-}
 
 /* ---------------- resposta ---------------- */
 
@@ -141,12 +130,11 @@ function reviewIvl(a, rating, today, fuzz, rnd) {
   const due = a.odid ? a.odue : a.due;
   const late = Math.max(0, today - due);
   const fct = a.factor / 1000;
-  const hardMin = c.hf > 1 ? a.ivl : 0;
-  const ivl2 = constrainedIvl(a.ivl * c.hf, c, hardMin, fuzz, rnd);
-  if (rating === 2) return ivl2;
-  const ivl3 = constrainedIvl((a.ivl + Math.trunc(late / 2)) * fct, c, ivl2, fuzz, rnd);
-  if (rating === 3) return ivl3;
-  return constrainedIvl((a.ivl + late) * fct * c.e4, c, ivl3, fuzz, rnd);
+  const hard = reviewInterval(a.ivl * c.hf * c.ifc, c.hf > 1 ? a.ivl + 1 : 0, c.maxIvl, fuzz, rnd);
+  if (rating === 2) return hard;
+  const good = reviewInterval((a.ivl + late / 2) * fct * c.ifc, c.hf > 1 ? hard + 1 : a.ivl + 1, c.maxIvl, fuzz, rnd);
+  if (rating === 3) return good;
+  return reviewInterval((a.ivl + late) * fct * c.e4 * c.ifc, good + 1, c.maxIvl, fuzz, rnd);
 }
 
 /**
@@ -171,10 +159,12 @@ export function answerAnki(a0, rating, opts = {}) {
   let logIvl;
   let logLast;
 
+  // Passo que ainda cabe no dia: fila de aprendizado (due = horário, com um pequeno acréscimo sorteado de
+  // até 25% ou 5 min, como o Anki faz). Passa da virada do dia: aprendizado em dias.
   const reschedLrn = (delaySec) => {
     a.due = nowSec + delaySec;
     if (a.due < cutoff) {
-      const extra = Math.min(300, Math.trunc(delaySec * 0.25));
+      const extra = fuzz ? Math.min(300, Math.trunc(delaySec * 0.25)) : 0;
       a.due = Math.min(cutoff - 1, a.due + Math.floor(rnd() * Math.max(extra, 1)));
       a.queue = 1;
     } else {
@@ -187,7 +177,7 @@ export function answerAnki(a0, rating, opts = {}) {
     // cartão novo: entra em aprendizado
     a.type = 1;
     a.queue = 1;
-    a.left = startingLeft(c.nd, nowSec, cutoff);
+    a.left = c.nd.length;
   }
 
   if (a.queue === 1 || a.queue === 3) {
@@ -196,26 +186,27 @@ export function answerAnki(a0, rating, opts = {}) {
     logType = relearn ? 2 : 0;
     const lastLeft = a.left;
     let leaving = false;
-    if (rating === 4) {
+    // Sem passos configurados (ex.: o baralho foi editado): o Anki gradua na hora, sem repetir passo nem reduzir o intervalo
+    const eff = !delays.length && (rating === 1 || rating === 2) ? 3 : rating;
+    if (eff === 4) {
       // graduar na hora
       if (relearn) { a.ivl += 1; a.due = today + a.ivl; a.type = 2; a.queue = 2; }
-      else { a.ivl = fuzz ? fuzzed(c.gi[1], rnd) : c.gi[1]; a.due = today + a.ivl; a.factor = c.f0; a.type = 2; a.queue = 2; }
+      else { a.ivl = reviewInterval(c.gi[1], 1, c.maxIvl, fuzz, rnd); a.due = today + a.ivl; a.factor = c.f0; a.type = 2; a.queue = 2; }
       leaving = true;
-    } else if (rating === 3) {
-      if ((a.left % 1000) - 1 <= 0) {
+    } else if (eff === 3) {
+      if (remaining(a.left) - 1 <= 0) {
         if (relearn) { a.due = today + a.ivl; a.type = 2; a.queue = 2; }
-        else { a.ivl = fuzz ? fuzzed(c.gi[0], rnd) : c.gi[0]; a.due = today + a.ivl; a.factor = c.f0; a.type = 2; a.queue = 2; }
+        else { a.ivl = reviewInterval(c.gi[0], 1, c.maxIvl, fuzz, rnd); a.due = today + a.ivl; a.factor = c.f0; a.type = 2; a.queue = 2; }
         leaving = true;
       } else {
-        const left = (a.left % 1000) - 1;
-        a.left = leftToday(delays, left, nowSec, cutoff) * 1000 + left;
+        a.left = remaining(a.left) - 1;
         reschedLrn(delayForGrade(delays, a.left));
       }
-    } else if (rating === 2) {
+    } else if (eff === 2) {
       reschedLrn(delayForRepeat(delays, a.left));
     } else {
-      a.left = startingLeft(delays, nowSec, cutoff);
-      if (a.type === 3) a.ivl = Math.max(1, c.minInt, Math.trunc(a.ivl * c.mult)); // reaprendendo: aplica a redução do lapso de novo (como o Anki)
+      a.left = delays.length;
+      if (a.type === 3) a.ivl = lapseInterval(a, c, fuzz, rnd); // reaprendendo: o Anki aplica a redução do lapso de novo
       reschedLrn(delayForGrade(delays, a.left));
     }
     if (leaving) { a.odue = 0; a.odid = 0; a.left = 0; }
@@ -227,7 +218,7 @@ export function answerAnki(a0, rating, opts = {}) {
     logLast = a.ivl;
     if (rating === 1) {
       a.lapses += 1;
-      a.ivl = Math.max(c.minInt, Math.trunc(a.ivl * c.mult));
+      a.ivl = lapseInterval(a, c, fuzz, rnd);
       a.factor = Math.max(1300, a.factor - 200);
       a.due = today + a.ivl;
       let leechSuspended = false;
@@ -240,7 +231,7 @@ export function answerAnki(a0, rating, opts = {}) {
         if (!a.odue) a.odue = a.due;
         const delay = delayForGrade(c.ld, 0);
         a.type = 3;
-        a.left = startingLeft(c.ld, nowSec, cutoff);
+        a.left = c.ld.length;
         reschedLrn(delay);
         logIvl = -delay;
       }
