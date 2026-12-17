@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { sanitizeHtml } from "./richText.js";
+import { sanitizeHtml, needsPreWrap } from "./richText.js";
 import { getImage } from "./imageStore.js";
 
 // Mostra um lado de cartão. Cartões antigos (texto puro) mantêm o comportamento de antes;
@@ -25,5 +25,6 @@ export default function RichFace({ text, html, className = "" }) {
   }, [text, html]);
 
   if (!html) return <p className={`whitespace-pre-wrap ${className}`}>{text}</p>;
-  return <div className={className} dangerouslySetInnerHTML={{ __html: resolved }} />;
+  const wrap = needsPreWrap(text) ? "whitespace-pre-wrap" : "";
+  return <div className={`${wrap} ${className}`.trim()} dangerouslySetInnerHTML={{ __html: resolved }} />;
 }

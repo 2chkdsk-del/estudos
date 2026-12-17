@@ -15,7 +15,7 @@ import {
 import { buildCelebration } from "./encouragement.js";
 import RichTextEditor from "./RichTextEditor.jsx";
 import RichFace from "./RichFace.jsx";
-import { isEmptyHtml, htmlToPlainText } from "./richText.js";
+import { isEmptyHtml, htmlToPlainText, cardFrontKey } from "./richText.js";
 import {
   makeGamState, normalizeGam, award, GAM_STORAGE_KEY, todayISO, weekKey,
 } from "./gamification.js";
@@ -1816,8 +1816,27 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
     if (activeDeckId === id) setActiveDeckId(null);
   };
 
+  // Como no Anki: não deixa criar/editar um cartão cuja frente já existe (em qualquer baralho).
+  const [dupError, setDupError] = useState("");
+  const findDuplicate = (frontHtml, ignoreId = null) => {
+    const key = cardFrontKey(frontHtml);
+    if (!key) return null;
+    for (const d of decks) {
+      for (const c of d.cards) {
+        if (c.id !== ignoreId && cardFrontKey(cardSideHtml(c, "front")) === key) return { card: c, deck: d };
+      }
+    }
+    return null;
+  };
+  const dupMessage = (dup) => dup.deck.id === activeDeckId
+    ? "Este cartão já existe neste baralho (a frente é igual). Não foi adicionado, para evitar duplicidade."
+    : `Este cartão já existe no baralho "${dup.deck.name}" (a frente é igual). Não foi adicionado, para evitar duplicidade.`;
+
   const addCard = () => {
     if (isEmptyHtml(form.front) || isEmptyHtml(form.back) || !activeDeckId) return;
+    const dup = findDuplicate(form.front);
+    if (dup) { setDupError(dupMessage(dup)); return; }
+    setDupError("");
     setDecks((prev) => prev.map((d) => d.id === activeDeckId
       ? { ...d, cards: [...d.cards, { id: uid(), front: form.front, back: form.back, box: 1, html: true }] }
       : d));
@@ -1833,9 +1852,12 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
     setSelected(new Set());
   };
 
-  const startEdit = (c) => { setEditingId(c.id); setEditForm({ front: cardSideHtml(c, "front"), back: cardSideHtml(c, "back") }); };
+  const startEdit = (c) => { setDupError(""); setEditingId(c.id); setEditForm({ front: cardSideHtml(c, "front"), back: cardSideHtml(c, "back") }); };
   const saveEdit = () => {
     if (isEmptyHtml(editForm.front) || isEmptyHtml(editForm.back)) return;
+    const dup = findDuplicate(editForm.front, editingId);
+    if (dup) { setDupError(dupMessage(dup).replace("Não foi adicionado", "Não foi salvo")); return; }
+    setDupError("");
     setDecks((prev) => prev.map((d) => d.id === activeDeckId
       ? { ...d, cards: d.cards.map((c) => (c.id === editingId ? { ...c, front: editForm.front, back: editForm.back, html: true } : c)) }
       : d));
@@ -1946,9 +1968,10 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
           <Card>
             <SectionTitle icon={Plus}>Novo cartão em "{activeDeck.name}"</SectionTitle>
             <div className="grid sm:grid-cols-2 gap-2">
-              <RichTextEditor label="Frente" placeholder="Frente (pergunta)" value={form.front} onChange={(v) => setForm((f) => ({ ...f, front: v }))} />
+              <RichTextEditor label="Frente" placeholder="Frente (pergunta)" value={form.front} onChange={(v) => { setDupError(""); setForm((f) => ({ ...f, front: v })); }} />
               <RichTextEditor label="Verso" placeholder="Verso (resposta)" value={form.back} onChange={(v) => setForm((f) => ({ ...f, back: v }))} />
             </div>
+            {dupError && editingId === null && <p role="alert" className="text-xs mt-2" style={{ color: COLORS.rose }}>{dupError}</p>}
             <Btn onClick={addCard} className="mt-2"><Check size={14} /> Adicionar cartão</Btn>
 
             {activeDeck.cards.length > 0 && (
@@ -1972,11 +1995,12 @@ function Flashcards({ decks, setDecks, giveXP, undoXP, getGam }) {
               {activeDeck.cards.map((c) => (
                 editingId === c.id ? (
                   <div key={c.id} className="rounded-lg border p-2 space-y-2" style={{ borderColor: COLORS.gold, background: COLORS.bg2 }}>
-                    <RichTextEditor label="Frente" value={editForm.front} onChange={(v) => setEditForm((f) => ({ ...f, front: v }))} />
+                    <RichTextEditor label="Frente" value={editForm.front} onChange={(v) => { setDupError(""); setEditForm((f) => ({ ...f, front: v })); }} />
                     <RichTextEditor label="Verso" value={editForm.back} onChange={(v) => setEditForm((f) => ({ ...f, back: v }))} />
+                    {dupError && <p role="alert" className="text-xs" style={{ color: COLORS.rose }}>{dupError}</p>}
                     <div className="flex gap-2">
                       <Btn small onClick={saveEdit}><Check size={13} /> Salvar</Btn>
-                      <Btn small variant="ghost" onClick={() => setEditingId(null)}>Cancelar</Btn>
+                      <Btn small variant="ghost" onClick={() => { setDupError(""); setEditingId(null); }}>Cancelar</Btn>
                     </div>
                     <p className="text-[10px]" style={{ color: COLORS.sub }}>Editar mantém o progresso e a data de revisão do cartão.</p>
                   </div>

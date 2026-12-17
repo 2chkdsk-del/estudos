@@ -117,3 +117,22 @@ export function markdownLiteToHtml(text) {
   s = s.replace(/\r?\n/g, "<br>");
   return s;
 }
+
+// Cartões feitos no editor guardam as quebras de linha como "\n" dentro do HTML.
+// O HTML ignora "\n", então a leitura precisa de white-space: pre-wrap. Só ligamos isso
+// quando o texto não tem tags de bloco (<br>, <div>, <p>, <li>...): aí as quebras são
+// "\n" digitados pelo usuário. Cartões importados do Anki (que já trazem <br>/<div>)
+// continuam renderizando como antes.
+export function needsPreWrap(html) {
+  if (!html || !/\n/.test(html)) return false;
+  return !/<(br|div|p|li|ul|ol|h[1-6]|blockquote|pre|tr|table)\b/i.test(html);
+}
+
+// Chave de comparação da frente de um cartão (como o Anki: ignora HTML, espaços e
+// maiúsculas). Imagens entram na chave pelo src, para frentes só-imagem não colidirem.
+export function cardFrontKey(html) {
+  if (!html) return "";
+  const text = stripHtml(html).replace(/\s+/g, " ").trim().toLowerCase();
+  const imgs = Array.from(String(html).matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)).map((m) => m[1]);
+  return text + (imgs.length ? "|" + imgs.join("|") : "");
+}
