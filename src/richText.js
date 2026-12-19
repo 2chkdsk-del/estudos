@@ -10,7 +10,7 @@ const ALLOWED_TAGS = new Set([
 const ALLOWED_ATTRS = new Set([
   "style", "src", "alt", "title", "width", "height", "align", "class",
 ]);
-const ALLOWED_STYLES = /^(color|background-color|font-weight|font-style|text-decoration|text-align|font-size|font-family|width|height|max-width)\s*:/i;
+const ALLOWED_STYLES = /^(color|background-color|font-weight|font-style|text-decoration|text-align|font-size|font-family|width|height|max-width|list-style-type|padding-left|margin)\s*:/i;
 
 function sanitizeStyle(style) {
   return String(style)
@@ -125,7 +125,11 @@ export function markdownLiteToHtml(text) {
 // continuam renderizando como antes.
 export function needsPreWrap(html) {
   if (!html || !/\n/.test(html)) return false;
-  return !/<(br|div|p|li|ul|ol|h[1-6]|blockquote|pre|tr|table)\b/i.test(html);
+  // Listas geradas pelo editor (<ul>/<ol>) não contam como "tag de bloco do Anki":
+  // são removidas antes do teste, para o texto digitado ao redor manter suas quebras.
+  const semListas = String(html).replace(/<(ul|ol)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+  if (!/\n/.test(semListas)) return false;
+  return !/<(br|div|p|li|ul|ol|h[1-6]|blockquote|pre|tr|table)\b/i.test(semListas);
 }
 
 // Chave de comparação da frente de um cartão (como o Anki: ignora HTML, espaços e

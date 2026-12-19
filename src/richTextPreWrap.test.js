@@ -14,4 +14,8 @@ describe("needsPreWrap", () => {
     expect(needsPreWrap("a<br>b\n")).toBe(false);
     expect(needsPreWrap("<div>a</div>\n<div>b</div>")).toBe(false);
   });
+  it("ignora listas do editor e mantém as quebras do texto ao redor", () => {
+    expect(needsPreWrap("Intro\n<ul><li>a</li><li>b</li></ul>")).toBe(true);
+    expect(needsPreWrap("<ul><li>a</li></ul>")).toBe(false);
+  });
 });

@@ -3,6 +3,7 @@ import {
   Bold, Italic, Underline, Strikethrough, Highlighter,
   AlignLeft, AlignCenter, AlignRight, AlignJustify,
   Image as ImageIcon, Palette, Eraser, ClipboardPaste,
+  List, ListOrdered, Subscript, Superscript, ChevronDown,
 } from "lucide-react";
 import { sanitizeHtml, isEmptyHtml, stripHtml, cleanHtmlKeepImages } from "./richText.js";
 import { saveImage, getImage, dataUrlToBlobUrl } from "./imageStore.js";
@@ -13,6 +14,18 @@ const COLORS = {
 };
 
 const FONT_COLORS = ["#EDEFF2", "#C9A24B", "#D6685C", "#3FA796", "#6C8CFF", "#E07BE0"];
+const UL_STYLES = [
+  { type: "disc", label: "• Círculo cheio" },
+  { type: "circle", label: "◦ Círculo vazio" },
+  { type: "square", label: "▪ Quadrado" },
+];
+const OL_STYLES = [
+  { type: "decimal", label: "1. 2. 3." },
+  { type: "lower-alpha", label: "a. b. c." },
+  { type: "upper-alpha", label: "A. B. C." },
+  { type: "lower-roman", label: "i. ii. iii." },
+  { type: "upper-roman", label: "I. II. III." },
+];
 const HIGHLIGHTS = ["#C9A24B55", "#D6685C55", "#3FA79655", "#6C8CFF55", "#E07BE055"];
 
 function wrapSelection(textarea, before, after = "") {
@@ -22,6 +35,22 @@ function wrapSelection(textarea, before, after = "") {
   const next = value.slice(0, s) + before + selected + after + value.slice(e);
   const cursor = s + before.length + selected.length;
   return { next, cursor };
+}
+
+// Transforma a seleção (uma linha = um item) em <ul>/<ol>. Sem seleção, cria um item vazio.
+// Tudo numa linha só (sem "\n" entre os <li>) para não gerar espaços extras na leitura.
+function makeList(tag, type) {
+  return (textarea) => {
+    if (!textarea) return null;
+    const { selectionStart: s, selectionEnd: e, value } = textarea;
+    const selected = value.slice(s, e);
+    const lines = selected.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const items = (lines.length ? lines : ["item"]).map((l) => `<li>${l}</li>`).join("");
+    const open = `<${tag} style="list-style-type: ${type}; padding-left: 1.5em; margin: 0.25em 0;">`;
+    const html = `${open}${items}</${tag}>`;
+    const next = value.slice(0, s) + html + value.slice(e);
+    return { next, cursor: s + html.length };
+  };
 }
 
 function applyStyle(styleString) {
@@ -46,6 +75,8 @@ export default function RichTextEditor({
   const fileRef = useRef(null);
   const [showColors, setShowColors] = useState(false);
   const [showHighlight, setShowHighlight] = useState(false);
+  const [showUl, setShowUl] = useState(false);
+  const [showOl, setShowOl] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
@@ -180,6 +211,35 @@ export default function RichTextEditor({
     { icon: AlignJustify, title: "Justificar", fn: () => run(applyStyle("text-align: justify; display: block;")) },
   ];
 
+  const closeMenus = () => { setShowColors(false); setShowHighlight(false); setShowUl(false); setShowOl(false); };
+
+  const listMenu = (tag, Icon, title, styles, show, setShow) => (
+    <div className="relative flex items-center">
+      <button type="button" title={`${title} (padrão)`} aria-label={title}
+        onClick={() => { closeMenus(); run(makeList(tag, styles[0].type)); }}
+        className="p-1.5 rounded hover:opacity-80" style={{ color: COLORS.sub }}>
+        <Icon size={14} />
+      </button>
+      <button type="button" title={`Estilos de ${title.toLowerCase()}`} aria-label={`Estilos de ${title.toLowerCase()}`}
+        onClick={() => { const v = !show; closeMenus(); setShow(v); }}
+        className="py-1.5 pr-1 rounded hover:opacity-80" style={{ color: COLORS.sub }}>
+        <ChevronDown size={10} />
+      </button>
+      {show && (
+        <div className="absolute left-0 top-full z-30 mt-1 flex flex-col rounded-lg border p-1 whitespace-nowrap"
+          style={{ background: COLORS.card, borderColor: COLORS.cardBorder }}>
+          {styles.map((st) => (
+            <button key={st.type} type="button"
+              onClick={() => { closeMenus(); run(makeList(tag, st.type)); }}
+              className="px-2 py-1 text-left text-[12px] rounded hover:opacity-80" style={{ color: COLORS.text }}>
+              {st.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   const onKeyDown = (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     const k = e.key.toLowerCase();
@@ -206,8 +266,21 @@ export default function RichTextEditor({
           );
         })}
         <span className="mx-1 h-4 w-px" style={{ background: COLORS.cardBorder }} />
+        {listMenu("ul", List, "Lista não ordenada", UL_STYLES, showUl, setShowUl)}
+        {listMenu("ol", ListOrdered, "Lista ordenada", OL_STYLES, showOl, setShowOl)}
+        <button type="button" title="Subscrito (H₂O)" aria-label="Subscrito"
+          onClick={() => run((t) => wrapSelection(t, "<sub>", "</sub>"))}
+          className="p-1.5 rounded hover:opacity-80" style={{ color: COLORS.sub }}>
+          <Subscript size={14} />
+        </button>
+        <button type="button" title="Sobrescrito (x²)" aria-label="Sobrescrito"
+          onClick={() => run((t) => wrapSelection(t, "<sup>", "</sup>"))}
+          className="p-1.5 rounded hover:opacity-80" style={{ color: COLORS.sub }}>
+          <Superscript size={14} />
+        </button>
+        <span className="mx-1 h-4 w-px" style={{ background: COLORS.cardBorder }} />
         <div className="relative">
-          <button type="button" onClick={() => { setShowColors((v) => !v); setShowHighlight(false); }}
+          <button type="button" onClick={() => { const v = !showColors; closeMenus(); setShowColors(v); }}
             title="Cor da fonte" className="p-1.5 rounded" style={{ color: COLORS.sub }}>
             <Palette size={14} />
           </button>
@@ -224,7 +297,7 @@ export default function RichTextEditor({
           )}
         </div>
         <div className="relative">
-          <button type="button" onClick={() => { setShowHighlight((v) => !v); setShowColors(false); }}
+          <button type="button" onClick={() => { const v = !showHighlight; closeMenus(); setShowHighlight(v); }}
             title="Marca-texto" className="p-1.5 rounded" style={{ color: COLORS.sub }}>
             <Highlighter size={14} />
           </button>
@@ -268,7 +341,7 @@ export default function RichTextEditor({
         {uploading && <span className="text-[10px] ml-1" style={{ color: COLORS.sub }}>enviando imagem…</span>}
       </div>
       {preview ? (
-        <div className="px-3 py-2 text-sm whitespace-pre-wrap"
+        <div className="rich-html px-3 py-2 text-sm whitespace-pre-wrap"
           style={{ minHeight, color: COLORS.text }}
           dangerouslySetInnerHTML={{ __html: previewHtml }} />
       ) : (

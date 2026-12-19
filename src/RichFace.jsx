@@ -25,6 +25,6 @@ export default function RichFace({ text, html, className = "" }) {
   }, [text, html]);
 
   if (!html) return <p className={`whitespace-pre-wrap ${className}`}>{text}</p>;
-  const wrap = needsPreWrap(text) ? "whitespace-pre-wrap" : "";
+  const wrap = `rich-html ${needsPreWrap(text) ? "whitespace-pre-wrap" : ""}`;
   return <div className={`${wrap} ${className}`.trim()} dangerouslySetInnerHTML={{ __html: resolved }} />;
 }
